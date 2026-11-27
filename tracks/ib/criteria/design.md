@@ -10,7 +10,7 @@
 **Strand wording from:** the school's own copy of the MYP Design guide · <edition> · <page>
 **Checked by:** <name> · <date>
 
-Each criterion is marked 0–8. Strands are published for Year 1, Year 3, Year 5; this school uses the objectives year set in `00_school/assessment.md`.
+Each criterion is marked 0–8. Strands are published for Year 1, Year 3, Year 5; this school uses the objectives year set in `00_school/program.md`.
 
 ## Criteria
 

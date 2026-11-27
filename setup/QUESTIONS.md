@@ -51,7 +51,8 @@ A1–A6 are asked first, because they decide which later questions are asked.
 ## Block B · Calendar and assessment → `00_school/`
 
 Entered **once**, by whoever owns it (usually a coordinator). Every teacher's
-requests read it, so nobody types it into a prompt again.
+requests read it, so nobody types it into a prompt again. Setup fills B4–B6
+from a program pack when the school chose one in A8.
 
 | # | Question | Why | Saved to | Who knows | Level |
 |---|---|---|---|---|---|
@@ -59,8 +60,8 @@ requests read it, so nobody types it into a prompt again.
 | B2 | How many **learning** weeks per term? *(not counting holidays, exams, trips)* | A 14-week term with 10 learning weeks is planned as 10 | `calendar.md` | school leader | all |
 | B3 | Period length: timetabled and actually taught *(e.g. 85 timetabled, 80 taught)*. Lessons per week for the subject | Every lesson is timed to the taught minutes, not the timetable | `calendar.md` | timetabler | all |
 | B4 | Unit shape: units per term or year, lessons per unit, and when summatives must be finished | A plan that does not fill exactly this shape is rejected, not patched | `calendar.md` | coordinator | all |
-| B5 | Assessment: criteria and grading scale *(e.g. MYP A–D on 0–8, A–F, percentages, IGCSE 9–1)*. What must a rubric look like? | Every summative and rubric is built to this | `assessment.md` | coordinator | all |
-| B6 | Which planner platform, and which fields must every plan fill? *(Toddle, ManageBac, Atlas, Google Classroom, none; e.g. ATL skills, global contexts, inquiry questions, differentiation)* | A planner with empty fields cannot be used. Lists exactly what to fill | `assessment.md` | coordinator | all |
+| B5 | Assessment: criteria and grading scale *(e.g. A–F with percentages; levels 1–4; IGCSE 9–1)*. What must a rubric look like? | Every summative and rubric is built to this | `assessment.md` | coordinator | all |
+| B6 | Which planner platform, and which fields must every plan fill? *(Toddle, ManageBac, Atlas, Google Classroom, none; e.g. learning objectives, success criteria, differentiation)* | A planner with empty fields cannot be used. Lists exactly what to fill | `assessment.md` | coordinator | all |
 | B7 | Policies: homework, student devices, AI use, lab safety, privacy | Generated work follows them, e.g. no homework set for grades that don't get it | `policies.md` | school leader | all |
 | B8 | House style: reading level, tone, formatting, anything the AI must never do | Turns "it doesn't sound like us" into rules the checks can test | `house_style.md` | coordinator | all |
 | B9 | Who owns this layer and updates it each year? | A school layer nobody owns goes stale, and every plan built on it does too | `school_profile.md` | school leader | all |

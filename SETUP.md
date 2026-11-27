@@ -147,16 +147,23 @@ servers (question D8).
 
 Ask A7 to B9. Then:
 
-- **A8 decides the track.**
-  - **IB MYP:** copy `tracks/ib/school_defaults.md` into `00_school/` as a
-    starting point and tell them which answers it already filled (unit shape,
-    criteria A–D, each marked 0–8). Ask them only to confirm or change those.
-  - **IB DP or PYP:** say plainly that the kit's ready-made pieces are for
-    MYP. Their program works on the general track, with their own framework
-    file, which you help them write in Step 5.
-  - **Anything else:** general track. Copy `tracks/general/school_defaults.md`.
-- Write `school_profile.md`, `calendar.md`, `assessment.md`, `policies.md` and
-  `house_style.md` from the templates in `00_school/_templates/`. Keep their words.
+- **A8 decides the program. It is the only switch.**
+  - **IB MYP** (the answer names the MYP or the Middle Years Programme): copy
+    `tracks/ib/program.md` to `00_school/program.md`,
+    `tracks/ib/checks.md` to `05_checks/program_checks.md`, and
+    `tracks/ib/school_defaults.md` into `00_school/` as a starting point. Tell
+    them which answers it already filled (unit shape, criteria A–D, each marked
+    0–8) and ask them only to confirm or change those. Ask which objectives
+    MYP 2 and MYP 4 use (the table at the end of `program.md`), the same for
+    every subject, and write the answer into that table.
+  - **Any other answer** (AP, IGCSE, A Level, IB DP or PYP, a national
+    curriculum, state standards, the school's own): copy
+    `tracks/general/school_defaults.md`, and fill `00_school/program.md` from
+    `00_school/_templates/program.md` with the unit elements *their* program
+    requires, in its own words. From here on, never mention IB defaults,
+    examples or vocabulary to this school: their outputs are checked for it.
+- Write `school_profile.md`, `calendar.md`, `assessment.md`, `policies.md`,
+  `house_style.md` and (if not written above) `program.md` from the templates in `00_school/_templates/`. Keep their words.
 - **Check the calendar adds up**: terms × learning weeks × lessons per week
   should equal the lessons the units need (B4). If it doesn't, show the sum
   and ask which number is wrong. Don't adjust it yourself.
@@ -168,15 +175,22 @@ Ask C1 to C6 for **one subject only**. Then make
 
 For C2 (criteria):
 
-- **IB MYP:** copy the subject's file from `tracks/ib/criteria/`. It holds
-  the criteria names from the IB's public subject briefs. The strand wording
-  (i, ii, iii…) comes from the school's own copy of the subject guide. Ask them
-  to paste or upload that page, and mark the file `UNVERIFIED` until they've
-  read it back and confirmed it.
-- **General track:** ask them for the official document (a PDF, a web page,
-  a syllabus). Draft `framework.md` from it using
-  `tracks/general/framework_template.md`, quote the page each criterion came
-  from, mark it `UNVERIFIED`, and go through it with them line by line.
+- **IB MYP school:** load the IB pack: `node curriculum.js pack --subject
+  <subject> --group <subject group>` in the engine, or **Admin › Curriculum ›
+  Load the IB pack** in the app. It copies the criteria names and codes from
+  the IB's public subject briefs. The strand wording (i, ii, iii…) comes from
+  the school's own copy of the subject guide: ask them to paste it into
+  `framework.md`, read it back with them, then mark it checked.
+- **Any other school:** load their curriculum with the loader:
+  `04_prompts/curriculum_loader.md`, or `node curriculum.js load --subject
+  <subject> --from <file in 02_sources/ or a web address>`, or **Admin ›
+  Curriculum › Load from a document or page**. If they don't have the
+  official document, help them find it with
+  `tracks/general/FINDING_YOUR_CURRICULUM.md`: show them what you found and
+  load it only once they confirm. If the school uses its own framework, they
+  describe it in `02_sources/our_framework.md` and the loader reads that.
+  The result is `UNVERIFIED` until a person reads it line by line and marks
+  it checked.
 - **No document available:** say so, leave `framework.md` as `TODO`, and
   explain that nothing assessed can be generated until it exists. Lessons
   without assessment can still be made.

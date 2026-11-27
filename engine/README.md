@@ -25,6 +25,8 @@ you through Docker, keys and the first run (`SETUP.md`, Step 3).
 | `gen/server.js` | The teacher app on http://localhost:3000 (sign-in required), and an internal port (3001, never published) that n8n calls |
 | `gen/public/` | The teacher app: sign-in, my classes, units, lessons, files, admin |
 | `gen/lib/auth.js`, `gen/users.js` | Accounts, invite links and sessions; `node users.js invite teacher` |
+| `gen/curriculum.js` | Loads a subject's framework: the IB pack, or a PDF, web page or text file; `verify` marks it checked |
+| `gen/lib/sources.js` | Reads a PDF, web page or text file safely (public addresses only, size limit) |
 | `gen/school.js` | Reading and editing the school layer from the Admin page, keeping earlier versions |
 | `gen/test/` | Unit tests: `node --test test/*.test.js` |
 | `test/publish_audit.py` | Scans every file and commit for keys, emails and school data before anything is published |
@@ -61,6 +63,10 @@ docker compose -f engine/docker-compose.yml exec engine node step.js outline --s
 
 ```bash
 docker compose -f engine/docker-compose.yml exec engine node approve.js 01_curriculum/science/units/grade_7_t1_forces/1_outline.md --by "Your name"
+```
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node curriculum.js load --subject science --from 02_sources/guide.pdf
 ```
 
 Most people never need these: the teacher page does the same.

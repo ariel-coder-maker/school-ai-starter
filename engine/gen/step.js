@@ -192,7 +192,7 @@ async function build(kind, a) {
   }
 
   // ── check it ────────────────────────────────────────────────────────────
-  const ctx = { subject: a.subject, fw, cal };
+  const ctx = { subject: a.subject, fw, cal, program: kit.program(), ownText: kit.ownText(a.subject) };
   const auto = checks.automatic(kind, md, ctx);
   if (out.truncated) auto.push({ check: 'The answer is complete', pass: false, why: 'it was cut off at max_tokens: regenerate, or raise max_tokens in model_chain.json' });
   const reviewed = await checks.review(kind, md, target, models.callChain, models.config().review);
@@ -241,4 +241,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-module.exports = { build, approved, unitPaths, Refused, SPECS, UNIT_STEPS, parseArgs };
+module.exports = { build, approved, unitPaths, systemPrompt, reportMd, Refused, SPECS, UNIT_STEPS, parseArgs };

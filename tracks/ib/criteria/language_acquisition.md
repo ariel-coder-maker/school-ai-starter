@@ -10,7 +10,7 @@
 **Strand wording from:** the school's own copy of the MYP Language Acquisition guide · <edition> · <page>
 **Checked by:** <name> · <date>
 
-Each criterion is marked 0–8. Strands are published for Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6; this school uses the objectives phase set in `00_school/assessment.md`.
+Each criterion is marked 0–8. Strands are published for Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6; this school uses the objectives phase set for each class in `00_school/program.md`.
 
 ## Criteria
 

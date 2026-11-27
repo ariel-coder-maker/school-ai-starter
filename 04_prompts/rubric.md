@@ -40,7 +40,7 @@ Use the bands and scale from `00_school/assessment.md` (B5).
   points to the question that assesses it.
 - **Never penalize.** Bands describe what is present at each level, not what
   is missing.
-- **Objectives year (IB MYP):** use the objectives year the school set for
-  this grade, in `00_school/assessment.md`.
+- **Objectives by grade:** if `00_school/program.md` sets which objectives
+  each grade uses, use those.
 
 Then run `05_checks/checks.md`, report, and ask for approval.

@@ -1,6 +1,6 @@
 // The teacher app. Hash routes:
 //   #/signin  #/join/<token>  #/  #/class/<id>  #/unit/<subject>/<unit>
-//   #/file/<path>  #/admin
+//   #/file/<path>  #/admin  #/curriculum
 // Everything comes from the engine's API; this file holds no school data.
 'use strict';
 const $app = document.getElementById('app');
@@ -32,7 +32,7 @@ function header() {
   const nav = document.getElementById('nav');
   const who = document.getElementById('who');
   if (!me) { nav.innerHTML = ''; who.innerHTML = ''; return; }
-  nav.innerHTML = `<a href="#/">My classes</a>${me.role === 'admin' ? '<a href="#/admin">Admin</a>' : ''}`;
+  nav.innerHTML = `<a href="#/">My classes</a><a href="#/curriculum">Curriculum</a>${me.role === 'admin' ? '<a href="#/admin">Admin</a>' : ''}`;
   who.innerHTML = `${esc(me.name)} · ${me.role === 'admin' ? 'school admin' : 'teacher'} <button id="signout">Sign out</button>`;
   document.getElementById('signout').onclick = async () => { await api('/api/logout', { method: 'POST', body: {} }); me = null; go('#/signin'); };
 }
@@ -244,6 +244,65 @@ async function adminPage() {
   }, 'Saving…'));
 }
 
+// ── curriculum: what each subject is assessed against ─────────────────────
+const FW_WORDS = { VERIFIED: 'Checked by a person', UNVERIFIED: 'Not checked yet: nothing assessed is made until it is', MISSING: 'Not loaded yet' };
+async function curriculumPage() {
+  const c = await api('/api/curriculum');
+  const admin = me.role === 'admin';
+  const ib = c.program === 'ib-myp';
+  const list = c.subjects.length
+    ? `<div class="scroll"><table><tr><th>Subject</th><th>Status</th><th>Codes</th>${admin ? '<th></th>' : ''}</tr>${c.subjects.map(s => `<tr><td>${esc(s.subject)}</td>
+        <td>${esc(FW_WORDS[s.status] || s.status)}</td><td>${s.codes}</td>${admin ? `<td><button class="quiet" data-edit="${esc(s.subject)}">Open</button></td>` : ''}</tr>`).join('')}</table></div>`
+    : msg('No subject has a framework yet.', true);
+  const loader = !admin ? '' : ib
+    ? `<h2>Load the IB pack</h2><p class="meta">Gives the criteria names and codes. You then paste the strand wording from your school's own guide.</p>
+      <div class="row"><div><label for="ps">Subject name</label><input id="ps" placeholder="science"></div>
+        <div><label for="pg">Subject group</label><select id="pg">${c.packGroups.map(g => `<option>${esc(g)}</option>`).join('')}</select></div>
+        <button id="pack">Load the IB pack</button></div><div id="pout"></div>`
+    : `<h2>Load from a document or page</h2>
+      <p class="meta">Use the official document for your program. Find it with the advice in tracks/general/FINDING_YOUR_CURRICULUM.md. If your school has its own framework, write it down in 02_sources/our_framework.md, then load that file.</p>
+      <div class="row"><div><label for="ls">Subject name</label><input id="ls" placeholder="science"></div>
+        <div><label for="lf">A file in 02_sources/</label><select id="lf"><option value="">(none)</option>${c.sources.map(f => `<option value="02_sources/${esc(f)}">${esc(f)}</option>`).join('')}</select></div>
+        <div><label for="lu">or a web address</label><input id="lu" placeholder="https://"></div>
+        <button id="load">Load</button></div><div id="lout"></div>`;
+  $app.innerHTML = `<h1>Curriculum</h1><p>Program: <b>${ib ? 'IB MYP' : c.program === 'general' ? 'another program' : 'not set yet (A8 in 00_school/school_profile.md)'}</b>.</p>
+    ${list}${loader}<div id="eout"></div>`;
+  if (!admin) return;
+  const again = () => curriculumPage();
+  const pack = document.getElementById('pack');
+  if (pack) pack.onclick = () => busy(pack, document.getElementById('pout'), async () => {
+    await api('/api/curriculum/pack', { method: 'POST', body: { subject: document.getElementById('ps').value.trim(), group: document.getElementById('pg').value } });
+    again();
+  }, 'Loading…');
+  const load = document.getElementById('load');
+  if (load) load.onclick = () => busy(load, document.getElementById('lout'), async () => {
+    const from = document.getElementById('lu').value.trim() || document.getElementById('lf').value;
+    const r = await api('/api/curriculum/load', { method: 'POST', body: { subject: document.getElementById('ls').value.trim(), from } });
+    document.getElementById('lout').innerHTML = msg(`Loaded as ${r.file}. It is not checked yet: read it next to the document, row by row.`);
+    editFramework(document.getElementById('ls').value.trim());
+  }, 'Reading the document…');
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editFramework(b.dataset.edit));
+}
+
+async function editFramework(subject) {
+  const f = await api(`/api/curriculum/${encodeURIComponent(subject)}/framework`);
+  const box = document.getElementById('eout');
+  box.innerHTML = `<h2>${esc(subject)}: framework</h2><p class="meta">Paste strand wording from your guide where it says TODO. Each save keeps the earlier version and sets the status back to not checked.</p>
+    <label for="ft">framework.md</label><textarea class="file" id="ft">${esc(f.text)}</textarea>
+    <div class="row"><button class="quiet" id="fsave">Save</button><button id="fverify">Mark as checked</button></div><div id="fout"></div>`;
+  const out = document.getElementById('fout');
+  document.getElementById('fsave').onclick = (e) => busy(e.target, out, async () => {
+    await api(`/api/curriculum/${encodeURIComponent(subject)}/framework`, { method: 'PUT', body: { text: document.getElementById('ft').value } });
+    out.innerHTML = msg('Saved. The status is back to not checked.');
+  }, 'Saving…');
+  document.getElementById('fverify').onclick = (e) => busy(e.target, out, async () => {
+    await api(`/api/curriculum/${encodeURIComponent(subject)}/framework`, { method: 'PUT', body: { text: document.getElementById('ft').value } });
+    const r = await api(`/api/curriculum/${encodeURIComponent(subject)}/verify`, { method: 'POST', body: {} });
+    out.innerHTML = msg(`Marked as checked by ${r.by}.`);
+  }, 'Checking…');
+  box.scrollIntoView({ behavior: 'smooth' });
+}
+
 // ── router ─────────────────────────────────────────────────────────────────
 async function route() {
   const h = location.hash.replace(/^#/, '') || '/';
@@ -258,6 +317,7 @@ async function route() {
     if ((m = h.match(/^\/unit\/([^/]+)\/([^/]+)$/))) return await unitPage(decodeURIComponent(m[1]), decodeURIComponent(m[2]));
     if ((m = h.match(/^\/file\/(.+)$/))) return await filePage(decodeURIComponent(m[1]));
     if (h === '/admin') return await adminPage();
+    if (h === '/curriculum') return await curriculumPage();
     return await homePage();
   } catch (e) {
     if (me) $app.innerHTML = msg(e.message, true);

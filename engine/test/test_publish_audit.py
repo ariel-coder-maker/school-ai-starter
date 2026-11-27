@@ -77,6 +77,25 @@ with tempfile.TemporaryDirectory() as tmp:
     code, out = run(clean, '--private-terms', terms)
     check('a clean repo passes with exit 0', code == 0 and 'NOTHING FOUND' in out, f'exit {code}: {out[-200:]}')
 
+    # The web-address reader lists private ranges in order to refuse them. Only
+    # that file and its test may; the same address anywhere else is a finding.
+    nets = os.path.join(tmp, 'nets')
+    os.makedirs(os.path.join(nets, 'engine', 'gen', 'lib'))
+    os.makedirs(os.path.join(nets, 'engine', 'gen', 'test'))
+    git(nets, 'init', '-q')
+    git(nets, 'config', 'user.name', 'T')
+    git(nets, 'config', 'user.email', 't@users.noreply.github.com')
+    addr = '.'.join(['10', '0', '0', '5'])  # built from parts so this file isn't a finding
+    for rel in ('engine/gen/lib/sources.js', 'engine/gen/test/sources.test.js', 'notes.md'):
+        with open(os.path.join(nets, *rel.split('/')), 'w') as f:
+            f.write(f'refuse {addr}\n')
+    git(nets, 'add', '-A')
+    git(nets, 'commit', '-qm', 'Block list')
+    code, out = run(nets, '--private-terms', terms, '--skip-identities')
+    check('the address reader may list the private ranges it refuses',
+          'sources.js' not in out and 'sources.test.js' not in out, out[-300:])
+    check('a private address anywhere else is still found', 'notes.md' in out and code == 1, f'exit {code}: {out[-300:]}')
+
 # Neither the audit nor this test may name anything private. The private terms
 # come from the maintainer's own, never-committed list, not from this file.
 import re

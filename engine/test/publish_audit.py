@@ -64,6 +64,10 @@ PERSONAL = {
 ALLOW = [rb'noreply@anthropic\.com', rb'@users\.noreply\.github\.com', rb'noreply@github\.com', rb'@example\.',
          rb'change-me-once', rb'kit-test-only', rb'kit-dev-only', rb'kit-real-test', rb'practice-test-only',
          rb'dev-only-passphrase', rb'correct horse battery', rb"'123456789'"]
+# The web-address reader refuses private network ranges, so it and its test
+# have to name them. Only those exact files may; anywhere else it's a finding.
+MAY_NAME = {'private IP address': ('engine/gen/lib/sources.js', 'engine/gen/test/sources.test.js',
+                                   'docs/superpowers/plans/2026-11-09-phase2-curriculum-packs-loader.md')}
 OFFICE = ('.docx', '.pptx', '.xlsx', '.dotx', '.potx')
 SKIP = ('.png', '.jpg', '.jpeg', '.gif', '.ico', '.zip')
 SELF = os.path.basename(__file__)
@@ -84,10 +88,12 @@ def hide(kind, s):
     return shown[:12] + '…' if kind in KEYS else shown[:60]
 
 
-def scan(where, data, only_keys=False):
+def scan(where, data, only_keys=False, path=None):
     tables = (KEYS,) if only_keys else (KEYS, PERSONAL)
     for table in tables:
         for kind, pat in table.items():
+            if path in MAY_NAME.get(kind, ()):
+                continue
             for m in re.finditer(pat, data):
                 if not any(re.search(a, m.group(0)) for a in ALLOW):
                     findings[kind].add(f'{where}: {hide(kind, m.group(0))}')
@@ -121,16 +127,20 @@ def contents(sha, path):
 
 count = 0
 seen = set()
-for line in git('rev-list', '--objects', *refs).splitlines():
-    parts = line.split(b' ', 1)
-    if len(parts) != 2 or parts[0] in seen or git('cat-file', '-t', parts[0]).strip() != b'blob':
-        continue
-    seen.add(parts[0])
-    count += 1
-    path = parts[1].decode('utf-8', 'replace')
-    for where, data in contents(parts[0], path):
-        # This file holds patterns, not data: only keys and private terms are looked for in it.
-        scan(where, data, only_keys=os.path.basename(path) == SELF)
+# Every (content, path) pair in every commit. `git rev-list --objects` would
+# name each content once, under one path, so a copy at another path would hide.
+for commit in git('rev-list', *refs).split():
+    for entry in git('ls-tree', '-r', '-z', commit).split(b'\0'):
+        meta, _, name = entry.partition(b'\t')
+        fields = meta.split()
+        if len(fields) != 3 or fields[1] != b'blob' or (fields[2], name) in seen:
+            continue
+        seen.add((fields[2], name))
+        count += 1
+        path = name.decode('utf-8', 'replace')
+        for where, data in contents(fields[2], path):
+            # This file holds patterns, not data: only keys and private terms are looked for in it.
+            scan(where, data, only_keys=os.path.basename(path) == SELF, path=path)
 
 messages = [m for m in git('log', *refs, '--format=%H%x00%B%x01').split(b'\x01') if b'\x00' in m]
 for msg in messages:

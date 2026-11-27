@@ -29,7 +29,8 @@ if (!md) { console.error(rel ? `Can't read ${rel}.` : 'Usage: node check.js <fil
 const kind = a.kind || kindOf(rel, md);
 const subject = a.subject || (rel.match(/01_curriculum\/([^/]+)\//) || [])[1] || (rel.match(/06_outputs\/[^/]+\/([^_/]+)_/) || [])[1];
 if (!kind) { console.error('Say what kind of file this is with --kind (outline, sequence, assessment, rubric, lesson, worksheet, slides, order_list).'); process.exit(1); }
-const result = checks.automatic(kind, md, { subject, fw: subject ? kit.framework(subject) : { status: 'MISSING', codes: new Set(), strands: [] }, cal: kit.calendar() });
+const result = checks.automatic(kind, md, { subject, fw: subject ? kit.framework(subject) : { status: 'MISSING', codes: new Set(), strands: [] }, cal: kit.calendar(),
+  program: kit.program(), ownText: kit.ownText(subject) });
 for (const c of result) console.log(`  ${c.pass ? 'pass' : 'FAIL'}  ${c.check}${c.pass ? '' : `: ${c.why}`}`);
 const failed = result.filter(c => !c.pass).length;
 console.log(failed ? `\n${failed} check(s) failed.` : '\nEvery automatic check passed. (The AI review runs only when the engine makes a file.)');

@@ -113,7 +113,17 @@ const slug = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\
 // The school layer: every filled-in file in 00_school/ (never the templates).
 function school() {
   const files = listFiles('00_school', '.md');
-  return files.map(f => ({ name: f, text: read(`00_school/${f}`) }));
+  return files.map(f => ({ name: f, text: read(`00_school/${f}`) })).filter(f => !leftoverPack(`00_school/${f.name}`, f.text));
+}
+
+// A file the IB pack copied in, still there after the school's program (A8)
+// stopped being IB MYP. It is ignored, so IB never reaches a non-IB school's
+// prompts, checks or "own words" through a file left behind.
+const IB_PACK_COPY = /when a school answers "IB MYP"|^#\s*Program:\s*IB Middle Years/m;
+function leftoverPack(rel, text) {
+  if (program() === 'ib-myp') return false;
+  if (rel === '05_checks/program_checks.md') return true;
+  return rel === '00_school/program.md' && IB_PACK_COPY.test(String(text || ''));
 }
 
 // Lessons per unit and taught minutes, from 00_school/calendar.md (B3, B4).
@@ -179,11 +189,43 @@ function resources() {
 }
 
 function checksText() {
-  return read('05_checks/checks.md') || read('05_checks/starter_checks.md') || '';
+  const own = read('05_checks/checks.md') || read('05_checks/starter_checks.md') || '';
+  const pack = read('05_checks/program_checks.md');
+  return pack && !leftoverPack('05_checks/program_checks.md', pack) ? `${own.trim()}\n\n${pack.trim()}\n` : own;
+}
+
+// The program switch: the answer to A8 in 00_school/school_profile.md.
+// 'ib-myp' only when it names the MYP (IB DP and PYP use the general track),
+// 'general' for any other answer, null when it isn't answered yet.
+function program() {
+  const md = read('00_school/school_profile.md');
+  if (!md) return null;
+  const row = tables(md).flatMap(t => t.rows).find(r => (col(r, '#') || '').replace(/[*`]/g, '').trim() === 'A8');
+  const answer = row ? String(col(row, 'Answer') || '').trim() : '';
+  if (!answer || /^todo$/i.test(answer)) return null;
+  if (/\bnot\s+(?:an?\s+|the\s+)?(?:IB|MYP)\b/i.test(answer)) return 'general';
+  // "Middle years" alone is ordinary words (several national curricula use it);
+  // "MYP-inspired" is a school's own framework.
+  if (/\bMYP\b(?!\s*-?\s*(?:inspired|like|style|based))/i.test(answer)) return 'ib-myp';
+  return /\bmiddle years program(?:me)?\b/i.test(answer) ? 'ib-myp' : 'general';
+}
+
+// Everything the school wrote itself: its own words are never an "IB leak".
+// READMEs are the kit's words, not the school's, so they don't count; nor do
+// IB pack files left behind, nor a framework no person has checked yet (it is
+// the model's reading of a document, not the school's words).
+function ownText(subject) {
+  const own = (dir) => listFiles(dir, '.md').filter(f => f !== 'README.md')
+    .map(f => ({ rel: `${dir}/${f}`, text: read(`${dir}/${f}`) || '' })).filter(f => !leftoverPack(f.rel, f.text)).map(f => f.text);
+  const parts = [...own('00_school'), ...own('05_checks')];
+  if (subject) {
+    parts.push(...subjectFiles(subject).filter(f => f.name !== 'framework.md' || statusOf(f.text) === 'VERIFIED').map(f => f.text));
+  }
+  return parts.join('\n');
 }
 
 module.exports = {
   KIT, abs, read, write, exists, safeRel, listDirs, listFiles,
   tables, tableWith, col, statusOf, contentHash, approvalHash, header, slug,
-  school, calendar, framework, codesIn, subjects, subjectFiles, resources, checksText,
+  school, calendar, framework, codesIn, subjects, subjectFiles, resources, checksText, program, ownText,
 };

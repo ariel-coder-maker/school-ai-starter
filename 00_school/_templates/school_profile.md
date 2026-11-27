@@ -6,7 +6,7 @@
 | # | Question | Answer |
 |---|---|---|
 | A7 | School, city, country | |
-| A8 | Program and track (IB MYP / general: name it) | |
+| A8 | Program, named the way the school names it (e.g. IGCSE, AP, a national curriculum, our own) | |
 | A9 | Grades in scope, and what the school calls them | |
 | A10 | Language of instruction · spelling (US/UK) · share of students learning in an additional language | |
 | B9 | Who owns this layer and updates it each year | |

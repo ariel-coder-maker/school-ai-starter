@@ -1,6 +1,6 @@
 # Any program — starting defaults
 
-Setup copies this into `00_school/` when the program (A8) is not IB MYP: AP,
+Setup copies this into `00_school/` when the school chose no program pack in A8: AP,
 IGCSE, A Level, a national curriculum, state standards, IB DP or PYP, or a
 school's own. Almost everything here is a question, not a default. Programs
 differ too much to guess.

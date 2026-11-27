@@ -21,6 +21,7 @@ const auth = require('./lib/auth.js');
 const { build, Refused } = require('./step.js');
 const { approve } = require('./approve.js');
 const { gather } = require('./status.js');
+const curriculum = require('./curriculum.js');
 const { listSchoolFiles, saveSchoolFile } = require('./school.js');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -107,6 +108,22 @@ const ROUTES = [
     await auth.setDisabled(Number(params[0]), body.disabled !== false);
     return { body: { ok: true } };
   } },
+
+  { method: 'GET', path: '/api/curriculum', handler: () => ({ body: curriculum.overview() }) },
+  { method: 'POST', path: '/api/curriculum/pack', admin: true, handler: async ({ body }) =>
+    ({ body: await oneAtATime(() => curriculum.pack({ subject: body.subject, group: body.group })) }) },
+  { method: 'POST', path: '/api/curriculum/load', admin: true, handler: async ({ body }) => {
+    const r = await oneAtATime(() => curriculum.load({ subject: body.subject, from: body.from }));
+    return { body: { file: r.file, model: r.model, cost: r.cost, failed: r.failed, checks: r.checks } };
+  } },
+  { method: 'GET', path: /^\/api\/curriculum\/([a-z0-9_]+)\/framework$/, handler: ({ params }) => {
+    const text = kit.read(`01_curriculum/${params[0]}/framework.md`);
+    return text == null ? { status: 404, body: { error: 'not found' } } : { body: { subject: params[0], text } };
+  } },
+  { method: 'PUT', path: /^\/api\/curriculum\/([a-z0-9_]+)\/framework$/, admin: true, handler: ({ params, body }) =>
+    ({ body: curriculum.saveFramework({ subject: params[0], text: body.text }) }) },
+  { method: 'POST', path: /^\/api\/curriculum\/([a-z0-9_]+)\/verify$/, admin: true, handler: async ({ user, params }) =>
+    ({ body: await curriculum.verify({ subject: params[0], by: user.name }) }) },
 
   { method: 'GET', path: '/api/status', internal: true, handler: async () => {
     const s = await gather();

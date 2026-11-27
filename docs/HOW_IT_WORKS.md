@@ -60,6 +60,25 @@ from your files. Anything the AI drafts from a document you gave it is marked
 `UNVERIFIED` until a person reads it back. Nothing is assessed against an
 unverified framework.
 
+## Program packs: what your program answer decides
+
+One answer in setup (A8, "program") is the only switch.
+
+- **IB MYP school:** setup loads the IB pack. It gives you the program's own
+  requirements (key concepts, global contexts, the statement of inquiry, the
+  planner fields) and the criteria names and codes from the IB's public
+  subject briefs. The strand wording comes from your school's own licensed
+  guide: you paste it in, then mark it checked.
+- **Any other school:** you load your own curriculum from the official
+  document or web page for your program (or from a plain description of your
+  own framework). The loader reads it and fills in the framework with a
+  source page on every row. It never invents a row.
+- **Either way, nothing is assessed until a person has checked it.** A framework
+  starts `UNVERIFIED`, and loading again sets it back.
+- **IB wording stays out of other schools.** Every prompt the engine sends is
+  neutral, and a check fails any IB-only term in a non-IB school's work unless
+  that school wrote the term in its own files.
+
 ## Level 2: the engine
 
 Level 1 is the folder and your AI tool, and the AI follows the prompts and

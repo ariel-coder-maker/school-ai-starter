@@ -13,7 +13,14 @@ const REAL_KIT = path.resolve(__dirname, '..', '..', '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-server-'));
 fs.cpSync(path.join(REAL_KIT, '00_school', '_templates'), path.join(TMP, '00_school', '_templates'), { recursive: true });
 fs.cpSync(path.join(REAL_KIT, 'engine', 'config'), path.join(TMP, 'engine', 'config'), { recursive: true });
+for (const d of ['01_curriculum/_template', 'tracks', '04_prompts']) {
+  fs.cpSync(path.join(REAL_KIT, d), path.join(TMP, d), { recursive: true });
+}
+fs.mkdirSync(path.join(TMP, '02_sources'), { recursive: true });
+fs.writeFileSync(path.join(TMP, '02_sources', 'our_framework.md'),
+  '# Our framework\n\n## Objectives\n- K Knowing and explaining: K.1, K.2\n- I Investigating: I.1, I.2\n- C Communicating: C.1\n');
 process.env.KIT_DIR = TMP;
+process.env.ENGINE_PRACTICE = '1';
 
 const DB = require('../lib/db.js');
 const auth = require('../lib/auth.js');
@@ -159,6 +166,58 @@ test('the internal port starts only when it is switched on', () => {
 test('starting with no admin says how to make one', () => {
   assert.ok(startupNotes(0).some(l => /first_run\.js/.test(l)));
   assert.equal(startupNotes(1).some(l => /first_run\.js/.test(l)), false);
+});
+
+const setProgram = (answer) => fs.writeFileSync(path.join(TMP, '00_school', 'school_profile.md'),
+  `# School profile\n\n| # | Question | Answer |\n|---|---|---|\n| A8 | Program | ${answer} |\n`);
+
+test('a teacher can read the curriculum list but not change it', async () => {
+  setProgram('IGCSE');
+  const teacher = await join('teacher');
+  const get = await call(pub, 'GET', '/api/curriculum', { cookie: teacher.cookie });
+  assert.equal(get.status, 200);
+  assert.equal(get.json.program, 'general');
+  assert.ok(get.json.sources.includes('our_framework.md'));
+  const c = { cookie: teacher.cookie };
+  const subj = `chem_${RUN}`;
+  assert.equal((await call(pub, 'POST', '/api/curriculum/pack', { ...c, body: { subject: subj, group: 'sciences' } })).status, 403);
+  assert.equal((await call(pub, 'POST', '/api/curriculum/load', { ...c, body: { subject: subj, from: '02_sources/our_framework.md' } })).status, 403);
+  assert.equal((await call(pub, 'PUT', `/api/curriculum/${subj}/framework`, { ...c, body: { text: 'x' } })).status, 403);
+  assert.equal((await call(pub, 'POST', `/api/curriculum/${subj}/verify`, { ...c, body: {} })).status, 403);
+});
+
+test('the admin loads, edits and verifies', async () => {
+  setProgram('IGCSE');
+  const admin = await join('admin');
+  const c = { cookie: admin.cookie };
+  const subj = `chem_${RUN}`;
+  const loaded = await call(pub, 'POST', '/api/curriculum/load', { ...c, body: { subject: subj, from: '02_sources/our_framework.md' } });
+  assert.equal(loaded.status, 200, loaded.text);
+  const listed = (await call(pub, 'GET', '/api/curriculum', c)).json.subjects.find(s => s.subject === subj);
+  assert.equal(listed.status, 'UNVERIFIED');
+  const fw = (await call(pub, 'GET', `/api/curriculum/${subj}/framework`, c)).json.text;
+  assert.match(fw, /UNVERIFIED/);
+  const edited = await call(pub, 'PUT', `/api/curriculum/${subj}/framework`, { ...c, body: { text: fw } });
+  assert.equal(edited.status, 200, edited.text);
+  assert.equal((await call(pub, 'POST', '/api/curriculum/pack', { ...c, body: { subject: subj, group: 'sciences' } })).status, 409);
+  const v = await call(pub, 'POST', `/api/curriculum/${subj}/verify`, { ...c, body: {} });
+  assert.equal(v.status, 200, v.text);
+  assert.equal(v.json.by, admin.name);
+  assert.equal((await call(pub, 'GET', '/api/curriculum', c)).json.subjects.find(s => s.subject === subj).status, 'VERIFIED');
+  // Saved as the editor shows it, VERIFIED status line and all: still back to not checked.
+  const checked = (await call(pub, 'GET', `/api/curriculum/${subj}/framework`, c)).json.text;
+  assert.match(checked, /\*\*Status:\*\* VERIFIED/);
+  const again = await call(pub, 'PUT', `/api/curriculum/${subj}/framework`, { ...c, body: { text: checked } });
+  assert.equal(again.status, 200);
+  assert.equal((await call(pub, 'GET', '/api/curriculum', c)).json.subjects.find(s => s.subject === subj).status, 'UNVERIFIED');
+});
+
+test('packGroups only for an IB MYP school', async () => {
+  const teacher = await join('teacher');
+  setProgram('IGCSE');
+  assert.deepEqual((await call(pub, 'GET', '/api/curriculum', { cookie: teacher.cookie })).json.packGroups, []);
+  setProgram('IB MYP');
+  assert.ok((await call(pub, 'GET', '/api/curriculum', { cookie: teacher.cookie })).json.packGroups.includes('sciences'));
 });
 
 test('the real kit folder was not touched', () => {

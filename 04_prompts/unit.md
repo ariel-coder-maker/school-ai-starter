@@ -30,9 +30,8 @@ not step 3. Say so at the start.
 Status: DRAFT · Step 1 of 3
 
 ## Big ideas
-<For IB MYP: key concept, related concepts, global context and exploration,
-statement of inquiry. For other programs: the unit's enduring understandings
-in the program's own terms.>
+<The unit elements your program requires, as listed in `00_school/program.md`,
+using the program's own names for them.>
 
 ## Inquiry questions
 | Type | Question |
@@ -95,8 +94,8 @@ The sequence must also:
 Status: DRAFT · Step 3 of 3 · Built on: 2_sequence.md approved <date>
 
 ## The task
-<Written to the students. IB MYP schools using GRASP: goal, role, audience,
-situation, product. Other programs: the task in the program's own format.>
+<Written to the students, in the format `00_school/program.md` or
+`00_school/assessment.md` gives.>
 
 ## Questions or parts
 | # | What students do | Criterion and strand | Minutes |

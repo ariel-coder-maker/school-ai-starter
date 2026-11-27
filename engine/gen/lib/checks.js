@@ -11,6 +11,7 @@
 // output, so the teacher can read it and regenerate with feedback.
 'use strict';
 const kit = require('./kit.js');
+const { IB_ONLY_TERMS, KEY_CONCEPTS, GLOBAL_CONTEXTS } = require('./programs.js');
 
 const KINDS_OF_WORK = ['hook', 'retrieval', 'bridge', 'explain', 'i-do', 'we-do', 'practice', 'investigate',
   'discuss', 'apply-new-context', 'evaluate', 'create', 'formative', 'summative', 'self-check', 'exit'];
@@ -222,13 +223,78 @@ function orderList(md) {
   return [t ? ok('Has the order table', `${t.rows.length} item(s)`) : no('Has the order table', 'no table with Item and To order columns')];
 }
 
-const AUTO = { outline, sequence, assessment, lesson, worksheet, slides, rubric, order_list: orderList };
+// A framework drafted from a document: a criteria table, a source on every row,
+// and UNVERIFIED until a person has read it.
+function framework(md) {
+  const coded = kit.tables(md).filter(t => t.headers.some(h => /^code$/i.test(h)));
+  const rows = coded.flatMap(t => t.rows.filter(r => Object.values(r).some(v => String(v).trim())).map(r => ({ t, r })));
+  const r = [];
+  r.push(rows.length ? ok('Has the criteria table') : no('Has the criteria table', 'no table with a Code column and at least one row'));
+  const unsourced = rows.filter(({ t, r: row }) => {
+    const h = t.headers.find(x => /^source/i.test(x));
+    return !h || !String(row[h] || '').trim();
+  }).map(({ r: row }) => kit.col(row, 'Code') || '(no code)');
+  r.push(unsourced.length ? no('Every row names its source', `no source page or section for: ${unsourced.slice(0, 8).join(', ')}`)
+    : ok('Every row names its source'));
+  r.push(kit.statusOf(md) === 'UNVERIFIED' ? ok('Marked UNVERIFIED until a person checks it')
+    : no('Marked UNVERIFIED until a person checks it', `the status is ${kit.statusOf(md) || 'missing'}`));
+  return r;
+}
+
+const AUTO = { outline, sequence, assessment, lesson, worksheet, slides, rubric, order_list: orderList, framework };
+
+// IB words in an output that the school never wrote in its own files, in the
+// order they appear. A school that isn't IB must not be handed IB vocabulary.
+function ibLeaks(md, ownText) {
+  const text = String(md || '').replace(/<!--[\s\S]*?-->/g, '');
+  const found = [];
+  for (const term of IB_ONLY_TERMS) {
+    if (term.test(String(ownText || ''))) continue;
+    const m = new RegExp(term.source, term.flags.includes('g') ? term.flags : `${term.flags}g`).exec(text);
+    if (m) found.push({ at: m.index, text: m[0] });
+  }
+  return found.sort((a, b) => a.at - b.at).map(f => f.text);
+}
+
+// The line naming a label, plus the next non-empty line (for a heading followed by its text).
+function labelled(md, label) {
+  const lines = String(md || '').replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
+  const out = [];
+  lines.forEach((l, i) => {
+    if (!label.test(l)) return;
+    const next = lines.slice(i + 1).find(x => x.trim()) || '';
+    out.push(`${l}\n${/^#/.test(l.trim()) ? next : ''}`);
+  });
+  return out;
+}
+
+function ibOutline(md) {
+  const named = (label, list, name, what) => {
+    const hits = labelled(md, label);
+    const found = hits.some(h => list.some(item => h.toLowerCase().includes(item)));
+    return found ? ok(name) : no(name, hits.length ? `"${what}" doesn't name one from the list in 00_school/program.md` : `no "${what}" in the outline`);
+  };
+  const soi = labelled(md, /statement of inquiry/i).some(h => h.replace(/statement of inquiry\s*:?/i, '').replace(/^#+/, '').trim().length > 10);
+  return [
+    named(/key concept/i, KEY_CONCEPTS, 'Names one key concept from the IB list', 'Key concept'),
+    named(/global context/i, GLOBAL_CONTEXTS, 'Names one global context from the IB list', 'Global context'),
+    soi ? ok('Has a statement of inquiry') : no('Has a statement of inquiry', 'no statement of inquiry with a sentence after it'),
+  ];
+}
 
 function automatic(kind, md, ctx) {
   const r = [];
   r.push(kit.statusOf(md) ? ok('Has a Status line') : no('Has a Status line', 'no "Status:" line'));
   if (/\b(TODO|lorem ipsum)\b/.test(md.replace(/<!--[\s\S]*?-->/g, ''))) {
     r.push(no('No placeholders left in', 'contains TODO or placeholder text'));
+  }
+  const program = ctx && ctx.program;
+  if (program !== 'ib-myp') {
+    const leaks = ibLeaks(md, ctx && ctx.ownText);
+    r.push(leaks.length ? no("No IB-only terms the school didn't ask for", `found: ${[...new Set(leaks)].join(', ')}. This school isn't an IB MYP school`)
+      : ok("No IB-only terms the school didn't ask for"));
+  } else if (kind === 'outline') {
+    r.push(...ibOutline(md));
   }
   return r.concat((AUTO[kind] || (() => []))(md, ctx));
 }
@@ -252,4 +318,4 @@ async function review(kind, md, target, callChain, cfg) {
   }
 }
 
-module.exports = { automatic, review, LESSON_KINDS, KINDS_OF_WORK };
+module.exports = { automatic, review, ibLeaks, LESSON_KINDS, KINDS_OF_WORK };

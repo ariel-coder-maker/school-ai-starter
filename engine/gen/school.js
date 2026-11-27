@@ -8,7 +8,7 @@ const fs = require('fs');
 const kit = require('./lib/kit.js');
 const { Refused } = require('./step.js');
 
-const SCHOOL_FILES = ['school_profile.md', 'calendar.md', 'assessment.md', 'policies.md', 'house_style.md', 'setup_log.md'];
+const SCHOOL_FILES = ['school_profile.md', 'calendar.md', 'assessment.md', 'policies.md', 'house_style.md', 'program.md', 'setup_log.md'];
 const MAX_BYTES = 200 * 1024;
 
 function listSchoolFiles() {

@@ -106,7 +106,11 @@ async function callOpenAIWire(step, req) {
 // A practice answer: the worked example for this kind of step, so the whole
 // flow (gates, checks, approval, Word and PowerPoint files) can be tried for free.
 function callPractice(step, req) {
-  const f = path.join(__dirname, '..', 'practice', `${req.kind}.md`);
+  // An IB MYP school gets the IB worked example when there is one: its outline
+  // names a key concept, a global context and a statement of inquiry.
+  const ib = path.join(__dirname, '..', 'practice', 'ib', `${req.kind}.md`);
+  const f = kit.program() === 'ib-myp' && fs.existsSync(ib) ? ib
+    : path.join(__dirname, '..', 'practice', `${req.kind}.md`);
   const text = fs.existsSync(f) ? fs.readFileSync(f, 'utf8')
     : `# Practice ${req.kind}\nStatus: DRAFT\n\nNo worked example exists for "${req.kind}" yet.`;
   return { text, tokensIn: 0, tokensOut: 0 };

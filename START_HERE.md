@@ -19,6 +19,7 @@ Read this file at the start of every session. It is short on purpose.
 | `make a worksheet`, `make slides`, `make a rubric` | `04_prompts/worksheet.md`, `slides.md`, `rubric.md` |
 | `make the order list` | `04_prompts/order_list.md`: everything a term's approved lessons need that `03_resources/` doesn't have |
 | `check this` | Run `05_checks/checks.md` on the file they name |
+| `load a curriculum` | IB MYP school: the IB pack (`SETUP.md` Step 5). Any other school: `04_prompts/curriculum_loader.md`, with `tracks/general/FINDING_YOUR_CURRICULUM.md` if they have no document yet |
 | `add a subject` | `SETUP.md` Step 5 for the new subject |
 | `update school` | `SETUP.md` Step 4, showing current answers first |
 

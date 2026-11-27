@@ -145,6 +145,33 @@ for i in $(seq 1 30); do docker exec ${P}-postgres-1 psql -U school_ai -d school
 expect "the form reached the engine"                 "^[2-9]"                       docker exec ${P}-postgres-1 psql -U school_ai -d school_ai -tAc "select count(*) from runs where kind='order_list'"
 expect "the form's result page says what was made"   "Made: 06_outputs/order_lists/term1.md" curl -s --max-time 30 "${WAIT/localhost/127.0.0.1}"
 
+# --- Phase 2: program packs, the loader, and keeping IB out of the way ---
+echo "Isolation and the loader (general school)"
+expect "no IB term reaches a general school's outline"  "pass  No IB-only terms"        E node check.js $D/1_outline.md --kind outline --subject science
+expect "an IB outline fails a general school's check"  "FAIL  No IB-only terms"        E node check.js engine/gen/practice/ib/outline.md --kind outline --subject science
+mkdir -p "$T/02_sources"; cp "$KIT/engine/gen/test/fixtures/sample_guide.pdf" "$T/02_sources/"
+expect "the loader drafts an UNVERIFIED framework"     "framework.md \(UNVERIFIED\)"    E node curriculum.js load --subject chemistry --from 02_sources/sample_guide.pdf
+expect "the framework file says UNVERIFIED"            "UNVERIFIED"                     cat "$T/01_curriculum/chemistry/framework.md"
+expect "the IB pack is refused for a general school"   "only for an IB MYP school"      E node curriculum.js pack --subject sciences --group sciences
+
+echo "The same kit as an IB MYP school"
+# Merge over the general school's files (the templates in 00_school/ stay).
+cp -r "$KIT/examples/sample_ib_school/00_school/." "$T/00_school/"
+cp -r "$KIT/examples/sample_ib_school/03_resources/." "$T/03_resources/"
+cp -r "$KIT/examples/sample_ib_school/05_checks/." "$T/05_checks/"
+cp -r "$KIT/examples/sample_ib_school/01_curriculum/sciences" "$T/01_curriculum/"
+I=01_curriculum/sciences/units/myp_2_t1_energy
+expect "an IB school can't load a document instead"    "use the IB pack"                E node curriculum.js load --subject sciences --from 02_sources/sample_guide.pdf
+IB_OUT=$(E node step.js outline --subject sciences --grade "MYP 2" --term 1 --topic Energy 2>&1)
+expect "the IB outline names a key concept"            "pass  Names one key concept"    echo "$IB_OUT"
+expect "the IB outline names a global context"         "pass  Names one global context" echo "$IB_OUT"
+expect "the IB outline has a statement of inquiry"     "pass  Has a statement of inquiry" echo "$IB_OUT"
+expect "an IB school isn't checked for IB terms"       "^0$"                            bash -c 'printf "%s" "$0" | grep -c "No IB-only terms" || true' "$IB_OUT"
+expect "the IB outline approved"                       "1_outline.docx"                 E node approve.js $I/1_outline.md --by "Test Teacher"
+IB_SEQ=$(E node step.js sequence --subject sciences --unit myp_2_t1_energy 2>&1)
+expect "the IB sequence made, every check passed"      "Every check passed"             echo "$IB_SEQ"
+expect "a general outline fails the IB key concept check" "FAIL  Names one key concept" E node check.js $D/1_outline.md --kind outline --subject sciences
+
 echo
 echo "$pass passed, $fail failed."
 [ "$fail" -eq 0 ]

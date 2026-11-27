@@ -68,6 +68,8 @@ actually teach.
 | `05_checks/` | The rules every output must pass | Starts with a tested list; you add your own |
 | `06_outputs/` | What each teacher has made | Teachers |
 
+Your curriculum framework loads from an official document or page (or the IB pack, for an IB MYP school) and stays unchecked until a person marks it checked.
+
 A teacher can set up one course alone. A coordinator can set up `00_school/`
 once for everyone. A department can use only the lesson materials part. See
 `docs/ROLES.md` for where each role starts, and `docs/HOW_IT_WORKS.md` for
