@@ -1,0 +1,36 @@
+// Every n8n workflow hands its work to the engine: no Code node holding logic,
+// no stored credential, and every request goes to a real route on the
+// engine's internal port.   node --test test/workflows.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { ROUTES } = require('../server.js');
+
+const DIR = path.join(__dirname, '..', '..', 'workflows');
+const FILES = fs.readdirSync(DIR).filter(f => f.endsWith('.json')).sort();
+
+const routeFor = (method, pathname) => ROUTES.find(r => r.method === method && r.internal
+  && (typeof r.path === 'string' ? r.path === pathname : r.path.test(pathname)));
+
+test('the workflows are there', () => {
+  for (const f of ['teacher_form.json', 'library_add.json', 'library_search.json']) assert.ok(FILES.includes(f), f);
+});
+
+for (const file of FILES) {
+  test(`${file}: hands its work to the engine`, () => {
+    const w = JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8'));
+    assert.ok(w.id, 'has an id');
+    for (const n of w.nodes) {
+      assert.equal(n.credentials, undefined, `${n.name} stores a credential`);
+      assert.notEqual(n.type, 'n8n-nodes-base.code', `${n.name} is a Code node`);
+      if (n.type !== 'n8n-nodes-base.httpRequest') continue;
+      const url = String(n.parameters.url || '');
+      assert.match(url, /^http:\/\/engine:3001\//, `${n.name}: ${url}`);
+      const method = n.parameters.method || 'GET';
+      const pathname = new URL(url).pathname;
+      assert.ok(routeFor(method, pathname), `${n.name}: ${method} ${pathname} is not an internal route`);
+    }
+  });
+}

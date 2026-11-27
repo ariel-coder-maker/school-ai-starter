@@ -13,7 +13,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-sources-'));
 fs.mkdirSync(path.join(TMP, '02_sources'), { recursive: true });
 fs.mkdirSync(path.join(TMP, 'engine'), { recursive: true });
 fs.writeFileSync(path.join(TMP, 'engine', '.env'), 'SECRET=never-read\n');
-for (const f of ['sample_guide.pdf', 'scanned.pdf']) {
+for (const f of ['sample_guide.pdf', 'scanned.pdf', 'sample_notes.docx']) {
   fs.copyFileSync(path.join(__dirname, 'fixtures', f), path.join(TMP, '02_sources', f));
 }
 fs.writeFileSync(path.join(TMP, '02_sources', 'our_framework.md'),
@@ -39,8 +39,39 @@ test('readSource reads a PDF page by page', async () => {
   assert.match(r.pages[1].text, /Assessment objectives/);
 });
 
+test('every source says whether it has real page numbers', async () => {
+  assert.equal((await readSource('02_sources/sample_guide.pdf')).paged, true);
+  assert.equal((await readSource('02_sources/our_framework.md')).paged, false);
+});
+
+test('readSource reads a Word file in 02_sources', async () => {
+  const r = await readSource('02_sources/sample_notes.docx');
+  assert.equal(r.kind, 'docx');
+  assert.equal(r.paged, true);
+  assert.match(r.pages[1].text, /balanced forces cancel out/);
+});
+
+test('localOnly refuses web addresses', async () => {
+  await assert.rejects(readSource('https://example.org/x.pdf', { localOnly: true }), /only files in 02_sources/i);
+});
+
 test('readSource says a scanned PDF has no readable text', async () => {
   await assert.rejects(readSource('02_sources/scanned.pdf'), /no readable text/);
+});
+
+test('a text file saved as UTF-16 (Notepad "Unicode") is read', async () => {
+  const text = '# Notes\n\nBalanced forces cancel out on a river ferry.\n';
+  fs.writeFileSync(path.join(TMP, '02_sources', 'utf16.txt'), Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+  const r = await readSource('02_sources/utf16.txt');
+  assert.match(r.pages[0].text, /Balanced forces cancel out/);
+  assert.doesNotMatch(r.pages[0].text, /\u0000/);
+});
+
+test("a file that isn't text, saved as .txt, is refused plainly", async () => {
+  const junk = Buffer.alloc(400);
+  for (let i = 0; i < junk.length; i++) junk[i] = i % 7 === 0 ? 0 : 65 + (i % 26);
+  fs.writeFileSync(path.join(TMP, '02_sources', 'binary.txt'), junk);
+  await assert.rejects(readSource('02_sources/binary.txt'), /isn't plain text/);
 });
 
 test('readSource refuses a file outside 02_sources', async () => {

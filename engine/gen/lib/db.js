@@ -78,7 +78,35 @@ create table if not exists classes (
   grade    text not null,
   term     integer,
   label    text not null
-);`;
+);
+-- The classroom library: each source in 02_sources/, and its passages with
+-- the page (or part) each came from. Search needs no key: Postgres full-text
+-- search, in English and word-for-word ('simple') for any other language.
+create table if not exists library_files (
+  id           serial primary key,
+  path         text unique not null,
+  sha256       text not null,
+  subject      text not null default '',
+  grades       text[] not null default '{}',
+  title        text,
+  pages        integer,
+  paged        boolean,
+  added_by     text,
+  added_by_id  integer,
+  added_at     timestamptz not null default now()
+);
+create table if not exists library_passages (
+  id         serial primary key,
+  file_id    integer not null references library_files(id) on delete cascade,
+  page       integer,
+  part       integer,
+  label      text not null,
+  text       text not null,
+  tsv        tsvector generated always as (to_tsvector('english', text) || to_tsvector('simple', text)) stored,
+  embedding  real[]
+);
+create index if not exists library_passages_tsv on library_passages using gin (tsv);
+create index if not exists library_passages_file on library_passages (file_id);`;
 
 async function ensureSchema() { await db().query(SCHEMA); }
 

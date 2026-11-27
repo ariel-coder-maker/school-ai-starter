@@ -22,6 +22,7 @@ const { build, Refused } = require('./step.js');
 const { approve } = require('./approve.js');
 const { gather } = require('./status.js');
 const curriculum = require('./curriculum.js');
+const library = require('./lib/library.js');
 const { listSchoolFiles, saveSchoolFile } = require('./school.js');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -125,6 +126,32 @@ const ROUTES = [
   { method: 'POST', path: /^\/api\/curriculum\/([a-z0-9_]+)\/verify$/, admin: true, handler: async ({ user, params }) =>
     ({ body: await curriculum.verify({ subject: params[0], by: user.name }) }) },
 
+  // The classroom library. Anyone signed in can add and search; only the admin
+  // or the person who added a source can remove it. n8n (the internal port)
+  // can add and search, never remove. A web address is never read here.
+  { method: 'GET', path: '/api/library', internal: true, handler: async ({ url }) =>
+    ({ body: await library.list({ subject: url.searchParams.get('subject') || undefined }) }) },
+  { method: 'GET', path: '/api/library/search', internal: true, handler: async ({ url }) => {
+    const q = url.searchParams;
+    return { body: await library.search(q.get('q'), { subject: q.get('subject') || undefined, grade: q.get('grade') || undefined, limit: q.get('limit') || undefined }) };
+  } },
+  { method: 'POST', path: '/api/library/upload', internal: true, maxBody: 23e6, handler: async ({ user, body }) =>
+    ({ body: await library.saveUpload({ subject: body.subject, name: body.name, data: body.data, grades: body.grades,
+      by: user ? user.name : viaN8n(body.by), byId: user ? user.id : null }) }) },
+  { method: 'POST', path: '/api/library/add', internal: true, handler: async ({ user, body }) =>
+    ({ body: await library.add({ path: body.path, subject: body.subject, grades: body.grades,
+      by: user ? user.name : viaN8n(body.by), byId: user ? user.id : null }) }) },
+  { method: 'POST', path: '/api/library/reindex', admin: true, internal: true, handler: async ({ user, body }) =>
+    ({ body: await library.reindex({ by: user ? user.name : 'n8n', force: !!body.force }) }) },
+  { method: 'DELETE', path: /^\/api\/library\/(\d+)$/, handler: async ({ user, params }) => {
+    const row = (await library.list()).find(f => f.id === Number(params[0]));
+    if (!row) throw new Refused("That source isn't in the library.");
+    if (user.role !== 'admin' && row.addedById !== user.id) {
+      return { status: 403, body: { error: 'Only the admin or the person who added it can remove it.' } };
+    }
+    return { body: await library.remove({ id: row.id }) };
+  } },
+
   { method: 'GET', path: '/api/status', internal: true, handler: async () => {
     const s = await gather();
     s.chain = s.chain.map(({ model, label, usable, why }) => ({ model, label, usable, why }));
@@ -166,11 +193,34 @@ function match(route, pathname) {
   return m ? m.slice(1) : null;
 }
 
-const readBody = (req) => new Promise((resolve, reject) => {
-  let s = '';
-  req.on('data', d => { s += d; if (s.length > 1e6) req.destroy(); });
-  req.on('end', () => { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(new Refused('The request was not valid JSON.')); } });
+// A request body, up to the route's limit (1 MB unless the route says more).
+// Over the limit: a plain 413, after reading on up to 2 MB more so the sender
+// hears it; beyond that the connection is dropped. Either way the request
+// ends: a dropped connection never leaves it waiting.
+class TooLarge extends Error {}
+const READ_ON = 2e6;
+const readBody = (req, max = 1e6) => new Promise((resolve, reject) => {
+  const chunks = []; let size = 0; let over = false; let ended = false;
+  const tooLarge = () => new TooLarge(`That request is too large (over ${Math.round(max / 1e6)} MB).`);
+  req.on('data', d => {
+    size += d.length;
+    if (over) { if (size > max + READ_ON) req.destroy(); return; }
+    if (size > max) { over = true; chunks.length = 0; return; }
+    chunks.push(d);
+  });
+  req.on('end', () => {
+    ended = true;
+    if (over) return reject(tooLarge());
+    const s = Buffer.concat(chunks).toString('utf8');
+    try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(new Refused('The request was not valid JSON.')); }
+  });
+  req.on('close', () => { if (!ended) reject(over ? tooLarge() : new Refused('The request ended before it was all sent.')); });
+  req.on('error', reject);
 });
+
+// Who added something through n8n: the name typed into its form is not a
+// signed-in person, and the record says so.
+const viaN8n = (name) => `${String(name || 'n8n').replace(/\s+/g, ' ').trim().slice(0, 60) || 'n8n'} (via n8n)`;
 
 const send = (res, status, body, headers = {}) => {
   res.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers });
@@ -190,7 +240,7 @@ async function handle(req, res, internal) {
     if (!route.open && !user) return send(res, 401, { error: 'Please sign in.' });
     if (route.admin && user.role !== 'admin') return send(res, 403, { error: 'Only the school admin can do that.' });
   }
-  const body = writes ? await readBody(req) : {};
+  const body = writes ? await readBody(req, route.maxBody) : {};
   const out = await route.handler({ req, res, url, params, user, body, internal });
   if (out) send(res, out.status || 200, out.body, out.headers);
 }
@@ -199,6 +249,7 @@ function serve(internal) {
   return http.createServer((req, res) => {
     handle(req, res, internal).catch(e => {
       if (res.headersSent) return res.end();
+      if (e instanceof TooLarge) return send(res, 413, { error: e.message, refused: true });
       send(res, e instanceof Refused ? 409 : 500,
         { error: e instanceof Refused ? e.message : `Something went wrong: ${e.message}`, refused: e instanceof Refused });
     });
@@ -236,4 +287,4 @@ async function start() {
 }
 
 if (require.main === module) start().catch(e => { console.error(`The engine could not start: ${e.message}`); process.exit(1); });
-module.exports = { createServers, ROUTES, internalPort, startupNotes };
+module.exports = { createServers, ROUTES, internalPort, startupNotes, readBody };

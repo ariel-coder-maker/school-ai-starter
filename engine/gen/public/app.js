@@ -1,6 +1,6 @@
 // The teacher app. Hash routes:
 //   #/signin  #/join/<token>  #/  #/class/<id>  #/unit/<subject>/<unit>
-//   #/file/<path>  #/admin  #/curriculum
+//   #/file/<path>  #/admin  #/curriculum  #/library
 // Everything comes from the engine's API; this file holds no school data.
 'use strict';
 const $app = document.getElementById('app');
@@ -32,7 +32,7 @@ function header() {
   const nav = document.getElementById('nav');
   const who = document.getElementById('who');
   if (!me) { nav.innerHTML = ''; who.innerHTML = ''; return; }
-  nav.innerHTML = `<a href="#/">My classes</a><a href="#/curriculum">Curriculum</a>${me.role === 'admin' ? '<a href="#/admin">Admin</a>' : ''}`;
+  nav.innerHTML = `<a href="#/">My classes</a><a href="#/library">Library</a><a href="#/curriculum">Curriculum</a>${me.role === 'admin' ? '<a href="#/admin">Admin</a>' : ''}`;
   who.innerHTML = `${esc(me.name)} · ${me.role === 'admin' ? 'school admin' : 'teacher'} <button id="signout">Sign out</button>`;
   document.getElementById('signout').onclick = async () => { await api('/api/logout', { method: 'POST', body: {} }); me = null; go('#/signin'); };
 }
@@ -303,6 +303,76 @@ async function editFramework(subject) {
   box.scrollIntoView({ behavior: 'smooth' });
 }
 
+// ── the classroom library ──────────────────────────────────────────────────
+const LIB_TYPES = '.pdf,.docx,.txt,.md,.html,.htm';
+async function libraryPage() {
+  const [files, c] = await Promise.all([api('/api/library'), api('/api/curriculum')]);
+  const subjects = c.subjects.map(s => s.subject);
+  const subjectSelect = (id, any) => `<select id="${id}"><option value="">${any}</option>${subjects.map(s => `<option>${esc(s)}</option>`).join('')}</select>`;
+  const mayRemove = (f) => me.role === 'admin' || f.addedBy === me.name;
+  const table = files.length
+    ? `<div class="scroll"><table><tr><th>Source</th><th>Subject</th><th>Grades</th><th>Pages</th><th>Added by</th><th>Added</th><th></th></tr>
+      ${files.map(f => `<tr><td>${esc(f.title)}<div class="hint">${esc(f.path.replace(/^02_sources\//, ''))}</div></td>
+        <td>${esc(f.subject || 'any')}</td><td>${esc(f.grades.join(', ') || 'all')}</td><td>${f.pages}</td>
+        <td>${esc(f.addedBy || '')}</td><td>${esc(String(f.addedAt).slice(0, 10))}</td>
+        <td>${mayRemove(f) ? `<button class="quiet" data-remove="${f.id}" data-name="${esc(f.title)}">Remove</button>` : ''}</td></tr>`).join('')}</table></div>`
+    : msg('The library is empty. Add the first source below.');
+  $app.innerHTML = `<h1>Library</h1>
+    <p class="meta">Sources your lessons may quote. Every quote names its file and page.</p>
+    <h2>Search</h2>
+    <div class="row"><div><label for="q">Words</label><input id="q" placeholder="balanced forces"></div>
+      <div><label for="qs">Subject</label>${subjectSelect('qs', 'Any subject')}</div>
+      <div><label for="qg">Grade</label><input id="qg" placeholder="any grade"></div>
+      <button id="find">Search</button></div>
+    <div id="hits"></div>
+    <h2>Add a source</h2>
+    <div class="msg">Only add sources your school is licensed to use. They stay on your school's computer and are never published.</div>
+    <div class="row"><div><label for="uf">File (PDF, Word or text, up to 15 MB)</label><input id="uf" type="file" accept="${LIB_TYPES}"></div>
+      <div><label for="us">Subject</label>${subjectSelect('us', 'No subject')}</div>
+      <div><label for="ug">Grades</label><input id="ug" placeholder="Grade 7, Grade 8"></div>
+      <button id="upload">Add to the library</button></div>
+    <div id="uout"></div>
+    <h2>The sources</h2>${table}<div id="rout"></div>`;
+
+  const find = document.getElementById('find');
+  const hits = document.getElementById('hits');
+  const runSearch = () => busy(find, hits, async () => {
+    const q = new URLSearchParams({ q: document.getElementById('q').value, subject: document.getElementById('qs').value, grade: document.getElementById('qg').value.trim() });
+    const r = await api(`/api/library/search?${q}`);
+    hits.innerHTML = (r.results.length ? r.results.map(h => `<div class="card hit"><div class="title">${esc(h.path.replace(/^02_sources\//, ''))} · ${esc(h.label)}</div>
+      <div class="passage">${esc(h.text)}</div></div>`).join('') : '') + (r.note ? msg(r.note) : '');
+  }, 'Searching…');
+  find.onclick = runSearch;
+  document.getElementById('q').onkeydown = (e) => { if (e.key === 'Enter') runSearch(); };
+
+  const upload = document.getElementById('upload');
+  const uout = document.getElementById('uout');
+  upload.onclick = () => busy(upload, uout, async () => {
+    const file = document.getElementById('uf').files[0];
+    if (!file) throw new Error('Choose a file first.');
+    if (file.size > 15 * 1024 * 1024) throw new Error('That file is over 15 MB. Save just the pages you need as a smaller file.');
+    const data = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1] || '');
+      r.onerror = () => reject(new Error("The file couldn't be read."));
+      r.readAsDataURL(file);
+    });
+    const r = await api('/api/library/upload', { method: 'POST', body: { name: file.name, subject: document.getElementById('us').value,
+      grades: document.getElementById('ug').value, data } });
+    await libraryPage();
+    document.getElementById('uout').innerHTML = msg(`Added ${r.path.replace(/^02_sources\//, '')}: ${r.pages} page(s), ${r.passages} passage(s).`);
+  }, 'Reading the file…');
+
+  const rout = document.getElementById('rout');
+  document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
+    if (!confirm(`Remove "${b.dataset.name}" from the library? The file is kept in 02_sources/.removed/ in case you need it back.`)) return;
+    busy(b, rout, async () => {
+      await api(`/api/library/${b.dataset.remove}`, { method: 'DELETE', body: {} });
+      await libraryPage();
+    }, 'Removing…');
+  });
+}
+
 // ── router ─────────────────────────────────────────────────────────────────
 async function route() {
   const h = location.hash.replace(/^#/, '') || '/';
@@ -318,6 +388,7 @@ async function route() {
     if ((m = h.match(/^\/file\/(.+)$/))) return await filePage(decodeURIComponent(m[1]));
     if (h === '/admin') return await adminPage();
     if (h === '/curriculum') return await curriculumPage();
+    if (h === '/library') return await libraryPage();
     return await homePage();
   } catch (e) {
     if (me) $app.innerHTML = msg(e.message, true);

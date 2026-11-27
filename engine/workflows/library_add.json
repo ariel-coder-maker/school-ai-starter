@@ -1,0 +1,75 @@
+{
+  "name": "Add to the classroom library",
+  "id": "LibraryAddForm01",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "7c2e4a10-1b2d-4c3e-8f40-2a3b4c5d6e01",
+      "name": "Add to library form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [0, 0],
+      "webhookId": "add-to-library",
+      "parameters": {
+        "formTitle": "Add to the classroom library",
+        "formDescription": "Only add sources your school is licensed to use. They stay on your school's computer and are never published. PDF, Word or text files, up to 15 MB. Lessons may quote them, naming the file and page.",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "Source file", "fieldType": "file", "multipleFiles": false, "acceptFileTypes": ".pdf,.docx,.txt,.md,.html,.htm", "requiredField": true },
+            { "fieldLabel": "Subject", "placeholder": "as named in 01_curriculum/, e.g. science; leave empty for any subject" },
+            { "fieldLabel": "Grades", "placeholder": "e.g. Grade 7, Grade 8; leave empty for all grades" },
+            { "fieldLabel": "Your name", "requiredField": true }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7c2e4a10-1b2d-4c3e-8f40-2a3b4c5d6e02",
+      "name": "Read the file",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [260, 0],
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "Source_file",
+        "destinationKey": "data",
+        "options": { "keepSource": "json" }
+      }
+    },
+    {
+      "id": "7c2e4a10-1b2d-4c3e-8f40-2a3b4c5d6e03",
+      "name": "Add it through the engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [520, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://engine:3001/api/library/upload",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: ($json['Source file'] || {}).filename, subject: $json['Subject'] || '', grades: $json['Grades'] || '', by: $json['Your name'], data: $json.data }) }}",
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 600000 }
+      }
+    },
+    {
+      "id": "7c2e4a10-1b2d-4c3e-8f40-2a3b4c5d6e04",
+      "name": "Show the result",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [780, 0],
+      "webhookId": "add-to-library-result",
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.error ? '<h2>Not added</h2><p>' + String($json.error).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) + '</p>' : '<h2>Added: ' + String($json.path).replace(/^02_sources\\//, '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]) + '</h2><p>' + $json.pages + ' page(s), ' + $json.passages + ' passage(s). Search it on the teacher page, or with the Search the library form.</p>' }}"
+      }
+    }
+  ],
+  "connections": {
+    "Add to library form": { "main": [[{ "node": "Read the file", "type": "main", "index": 0 }]] },
+    "Read the file": { "main": [[{ "node": "Add it through the engine", "type": "main", "index": 0 }]] },
+    "Add it through the engine": { "main": [[{ "node": "Show the result", "type": "main", "index": 0 }]] }
+  }
+}

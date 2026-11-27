@@ -20,5 +20,13 @@
     "enabled": true,
     "max_tokens": 4000
   },
-  "max_tokens": 32000
+  "max_tokens": 32000,
+  "embeddings": {
+    "_why": "Optional: meaning-based library search. Leave provider empty and the library searches by words only, which needs no key. To turn it on, name a provider that can make embeddings (openai, gemini, dashscope, openrouter, local), its embedding model and its price; see engine/PROVIDERS.md. Vectors from two different models can't be compared, so after changing the model run: node library.js reindex --force.",
+    "provider": "",
+    "model": "",
+    "price_per_m": { "in": null },
+    "_min_similarity": "How close in meaning (0 to 1) a passage must be to count as found. Models differ: if searches by meaning bring back passages that have nothing to do with the words, raise it.",
+    "min_similarity": 0.35
+  }
 }

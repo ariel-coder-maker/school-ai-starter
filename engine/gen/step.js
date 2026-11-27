@@ -39,6 +39,49 @@ const SPECS = {
 
 class Refused extends Error {}
 
+// The steps that search the classroom library for their topic and may quote
+// what it gives them, citing file and page. A rubric and an order list quote
+// nothing, so any citation in them fails the check.
+const LIBRARY_KINDS = ['outline', 'sequence', 'assessment', 'lesson', 'worksheet', 'slides'];
+
+async function libraryContext({ subject, grade, topic }) {
+  const library = require('./lib/library.js'); // here, not at the top: library.js needs Refused from this file
+  let results = [];
+  if (String(topic || '').trim()) {
+    try { results = (await library.search(topic, { subject, grade, limit: 6, anyWord: true })).results; } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+    }
+  }
+  const cite = (r) => `${r.path.replace(/^02_sources\//, '')}, ${r.label}`;
+  const given = [...new Set(results.map(cite))].map(c => ({ cite: c }));
+  const head = '# From the library (02_sources/)';
+  const text = results.length
+    ? `${head}\n\nQuote or take facts only from these passages (or a passage the approved steps above already cite), and cite each exactly as shown, for example [${cite(results[0])}].\n\n`
+      + results.map(r => `### [${cite(r)}]\n\n${r.text}`).join('\n\n')
+    : `${head}\n\nThe library has nothing on this topic. Quote no source.`;
+  return { text, given };
+}
+
+// What one lesson is about: its row of the approved lesson sequence, so a
+// lesson on friction searches for friction, not only for the unit's topic.
+function lessonFocus(sequenceMd, lesson) {
+  for (const t of kit.tables(sequenceMd || '')) {
+    const key = t.headers.find(h => /^(lesson|#)$/i.test(h));
+    if (!key) continue;
+    const row = t.rows.find(r => String(r[key]).replace(/[^\d]/g, '') === String(Number(lesson)));
+    if (row) return Object.entries(row).filter(([h]) => h !== key && !/^week$/i.test(h)).map(([, v]) => v).join(' ');
+  }
+  return '';
+}
+
+// The citations a step may use: what the library gave it, plus any citation an
+// approved earlier step already uses (a person approved those).
+function givenWith(given, upstream) {
+  const all = new Set(given.map(g => g.cite));
+  for (const u of upstream) checks.citations(u.md).forEach(c => all.add(c));
+  return [...all].map(cite => ({ cite }));
+}
+
 const pad = (n) => String(n).padStart(2, '0');
 
 // Where every file of a unit lives.
@@ -160,6 +203,11 @@ async function build(kind, a) {
   ];
   if (a.subject) parts.push(`# The subject (01_curriculum/${a.subject}/)\n\n${section('subject', kit.subjectFiles(a.subject))}`);
   parts.push(`# Resources (03_resources/)\n\n${section('resources', kit.resources())}`);
+  const focus = spec.lessonLevel && paths ? lessonFocus(kit.read(paths.sequence), a.lesson) : '';
+  const lib = LIBRARY_KINDS.includes(kind)
+    ? await libraryContext({ subject: a.subject, grade: request.grade, topic: [request.topic, focus].filter(Boolean).join(' ') })
+    : { text: '', given: [] };
+  if (lib.text) parts.push(lib.text);
   if (upstream.length) {
     parts.push(`# Approved earlier steps\n\n${upstream.map(u => `### ${u.rel} (approved by ${u.by})\n\n${u.md.trim()}`).join('\n\n')}`);
   }
@@ -192,7 +240,7 @@ async function build(kind, a) {
   }
 
   // ── check it ────────────────────────────────────────────────────────────
-  const ctx = { subject: a.subject, fw, cal, program: kit.program(), ownText: kit.ownText(a.subject) };
+  const ctx = { subject: a.subject, fw, cal, program: kit.program(), ownText: kit.ownText(a.subject), library: givenWith(lib.given, upstream) };
   const auto = checks.automatic(kind, md, ctx);
   if (out.truncated) auto.push({ check: 'The answer is complete', pass: false, why: 'it was cut off at max_tokens: regenerate, or raise max_tokens in model_chain.json' });
   const reviewed = await checks.review(kind, md, target, models.callChain, models.config().review);
@@ -241,4 +289,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-module.exports = { build, approved, unitPaths, systemPrompt, reportMd, Refused, SPECS, UNIT_STEPS, parseArgs };
+module.exports = { build, approved, unitPaths, systemPrompt, reportMd, libraryContext, lessonFocus, givenWith, Refused, SPECS, UNIT_STEPS, LIBRARY_KINDS, parseArgs };

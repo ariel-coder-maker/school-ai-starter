@@ -1,0 +1,65 @@
+{
+  "name": "Search the classroom library",
+  "id": "LibrarySearchForm01",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "8d3f5b21-2c3e-4d4f-9051-3b4c5d6e7f01",
+      "name": "Search form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [0, 0],
+      "webhookId": "search-library",
+      "parameters": {
+        "formTitle": "Search the classroom library",
+        "formDescription": "Finds passages in your school's sources, each with the file and page it comes from.",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "Words", "placeholder": "e.g. balanced forces", "requiredField": true },
+            { "fieldLabel": "Subject", "placeholder": "leave empty for any subject" },
+            { "fieldLabel": "Grade", "placeholder": "leave empty for any grade" }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8d3f5b21-2c3e-4d4f-9051-3b4c5d6e7f02",
+      "name": "Ask the engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [260, 0],
+      "parameters": {
+        "method": "GET",
+        "url": "http://engine:3001/api/library/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "q", "value": "={{ $json['Words'] }}" },
+            { "name": "subject", "value": "={{ $json['Subject'] || '' }}" },
+            { "name": "grade", "value": "={{ $json['Grade'] || '' }}" }
+          ]
+        },
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 120000 }
+      }
+    },
+    {
+      "id": "8d3f5b21-2c3e-4d4f-9051-3b4c5d6e7f03",
+      "name": "Show the passages",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [520, 0],
+      "webhookId": "search-library-result",
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ (() => { const e = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); if ($json.error) return '<h2>Not searched</h2><p>' + e($json.error) + '</p>'; return '<h2>From the library</h2>' + ($json.results || []).map(r => '<p><b>' + e(String(r.path).replace(/^02_sources\\//, '')) + ' · ' + e(r.label) + '</b><br>' + e(r.text) + '</p>').join('') + ($json.note ? '<p>' + e($json.note) + '</p>' : ''); })() }}"
+      }
+    }
+  ],
+  "connections": {
+    "Search form": { "main": [[{ "node": "Ask the engine", "type": "main", "index": 0 }]] },
+    "Ask the engine": { "main": [[{ "node": "Show the passages", "type": "main", "index": 0 }]] }
+  }
+}

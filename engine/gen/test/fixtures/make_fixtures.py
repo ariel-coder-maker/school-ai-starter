@@ -5,6 +5,9 @@
 sample_guide.pdf  3 pages: an introduction, the assessment objectives (the
                   fictional K/I/C framework of examples/sample_school), a mark scale.
 scanned.pdf       1 page holding only a picture: no text a program can read.
+forces_reader.pdf 3 pages of a student reader on forces, written for the kit.
+                  It goes in examples/sample_school/02_sources/science/, the
+                  sample school's classroom library.
 """
 import os
 import pymupdf
@@ -39,6 +42,25 @@ A unit assesses at least two objectives.""",
 ]
 
 
+READER = [
+    """Forces around us  (page 1)
+A force is a push or a pull. You cannot see a force, but you can see
+what it does: it can start something moving, stop it, speed it up, slow
+it down or change its direction. Forces are measured in newtons (N).""",
+    """Balanced forces  (page 2)
+A river ferry crossing at a steady speed has two forces on it that are
+the same size and act in opposite directions: the push from its engine
+forward, and the drag of the water backward. These are balanced forces.
+When the forces on an object are balanced, its motion does not change:
+a still object stays still, and a moving one keeps the same speed.""",
+    """Unbalanced forces  (page 3)
+When one force is bigger than the force against it, the forces are
+unbalanced. A cart pushed harder than friction holds it back speeds up.
+When friction is bigger than the push, the cart slows down and stops.""",
+]
+SAMPLE_LIBRARY = os.path.join(HERE, "..", "..", "..", "..", "examples", "sample_school", "02_sources", "science")
+
+
 def main():
     doc = pymupdf.open()
     for text in PAGES:
@@ -55,6 +77,14 @@ def main():
     page.insert_image(pymupdf.Rect(60, 60, 535, 782), pixmap=pix)
     scan.set_metadata({"title": "", "author": "", "producer": "", "creator": ""})
     scan.save(os.path.join(HERE, "scanned.pdf"), garbage=4, deflate=True)
+
+    reader = pymupdf.open()
+    for text in READER:
+        page = reader.new_page(width=595, height=842)
+        page.insert_text((60, 80), text, fontsize=11, fontname="helv")
+    reader.set_metadata({"title": "Forces reader (fictional)", "author": "", "producer": "", "creator": ""})
+    os.makedirs(SAMPLE_LIBRARY, exist_ok=True)
+    reader.save(os.path.join(SAMPLE_LIBRARY, "forces_reader.pdf"), garbage=4, deflate=True)
 
 
 if __name__ == "__main__":

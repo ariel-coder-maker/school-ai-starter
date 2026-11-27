@@ -16,11 +16,12 @@ const http = require('http');
 const https = require('https');
 const kit = require('./kit.js');
 const { Refused } = require('../step.js');
+const { readDocx } = require('./docx.js');
 
 const MAX_BYTES = 15 * 1024 * 1024;
 const TIMEOUT_MS = 30000;
 const MAX_REDIRECTS = 3;
-const FILE_TYPES = ['.pdf', '.html', '.htm', '.txt', '.md'];
+const FILE_TYPES = ['.pdf', '.docx', '.html', '.htm', '.txt', '.md'];
 
 // ── where an address points ────────────────────────────────────────────────
 function v4ToInt(ip) { return ip.split('.').reduce((n, o) => n * 256 + Number(o), 0); }
@@ -218,10 +219,31 @@ function textPages(raw) {
   return out.map((t, i) => ({ n: i + 1, text: t }));
 }
 
-// → { origin, kind: 'pdf'|'html'|'text', pages: [{ n, text }] }
-async function readSource(from) {
+// Text in the encoding it was saved in: UTF-8, or UTF-16 (what Windows
+// Notepad calls "Unicode"), told apart by the mark at the start of the file.
+// A file with NUL characters left in it isn't text at all.
+function decodeText(buf) {
+  let text;
+  if (buf[0] === 0xff && buf[1] === 0xfe) text = buf.subarray(2).toString('utf16le');
+  else if (buf[0] === 0xfe && buf[1] === 0xff) {
+    const le = Buffer.from(buf.subarray(2));
+    for (let i = 0; i + 1 < le.length; i += 2) { const b = le[i]; le[i] = le[i + 1]; le[i + 1] = b; }
+    text = le.toString('utf16le');
+  } else text = buf.toString('utf8').replace(/^﻿/, '');
+  if (text.includes('\u0000')) {
+    throw new Refused("This file isn't plain text. Save it as a PDF, a Word file or plain text, then add it again.");
+  }
+  return text;
+}
+
+// → { origin, kind: 'pdf'|'docx'|'html'|'text', paged, pages: [{ n, text }] }
+// paged: the page numbers are the document's own (a PDF, or a Word file with
+// page breaks). Otherwise the pages are parts the engine cut, and a citation
+// says "part", never "p.". localOnly: only files in 02_sources/, never the web.
+async function readSource(from, { localOnly = false } = {}) {
   const isUrl = /^[a-z][a-z0-9+.-]*:/i.test(String(from || '')) && !/^[a-z]:[\\/]/i.test(String(from || ''));
   let origin; let body; let type = ''; let name;
+  if (isUrl && localOnly) throw new Refused('The library reads only files in 02_sources/. Save the document there first.');
   if (isUrl) {
     const r = await fetchUrl(from);
     origin = r.url; body = r.body; type = r.type.toLowerCase(); name = new URL(r.url).pathname;
@@ -231,13 +253,17 @@ async function readSource(from) {
   }
   const ext = path.extname(name).toLowerCase();
   if (type.includes('application/pdf') || ext === '.pdf' || body.subarray(0, 5).toString('latin1') === '%PDF-') {
-    return { origin, kind: 'pdf', pages: await pdfPages(body) };
+    return { origin, kind: 'pdf', paged: true, pages: await pdfPages(body) };
   }
-  const text = body.toString('utf8');
+  if (ext === '.docx' || type.includes('wordprocessingml')) {
+    const d = readDocx(body);
+    return { origin, kind: 'docx', paged: d.paged, pages: d.pages };
+  }
+  const text = decodeText(body);
   if (type.includes('html') || ext === '.html' || ext === '.htm') {
-    return { origin, kind: 'html', pages: textPages(htmlToText(text)) };
+    return { origin, kind: 'html', paged: false, pages: textPages(htmlToText(text)) };
   }
-  return { origin, kind: 'text', pages: textPages(text) };
+  return { origin, kind: 'text', paged: false, pages: textPages(text) };
 }
 
 // The pages the model reads: all of them if they fit, otherwise the ones that
@@ -256,4 +282,4 @@ function selectPages(pages, budget = 120000) {
   return keep.sort((a, b) => a.i - b.i).map(s => s.p);
 }
 
-module.exports = { readSource, selectPages, htmlToText, isPrivate, fetchUrl, MAX_BYTES };
+module.exports = { readSource, selectPages, textPages, htmlToText, isPrivate, fetchUrl, FILE_TYPES, MAX_BYTES };

@@ -17,7 +17,7 @@ Toward the summative: this builds K.2, explaining the forces on the market cart.
 |---|---|---|---|---|---|
 | 1 | Ferry photo | 4 | hook | Shows a ferry at steady speed; asks what pushes it | Turn and talk |
 | 2 | Last lesson | 4 | bridge | Asks for one reading from last lesson | Share a reading |
-| 3 | Balanced forces | 8 | explain | Draws force arrows on a box: balanced and unbalanced | Copy the two arrow pictures |
+| 3 | Balanced forces | 8 | explain | Draws force arrows on a box: balanced and unbalanced, using the ferry from the reader [science/forces_reader.pdf, p. 2] | Copy the two arrow pictures |
 | 4 | A bicycle taxi | 6 | i-do | Thinks aloud through the forces on a bicycle taxi | Fill in the I do table |
 | 5 | A rolling ball | 6 | we-do | Asks the class to decide the forces on a slowing ball | Answer together on the worksheet |
 | 6 | Toy cars | 14 | investigate | Circulates; asks why the car slows | Push cars on two surfaces, record and explain |

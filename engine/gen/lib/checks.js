@@ -296,8 +296,43 @@ function automatic(kind, md, ctx) {
   } else if (kind === 'outline') {
     r.push(...ibOutline(md));
   }
+  // Library citations: only when the run knows what the library gave it
+  // (check.js run alone doesn't, so it leaves this check out).
+  if (ctx && Array.isArray(ctx.library)) {
+    const given = new Set(ctx.library.map(g => g.cite));
+    const bad = [...new Set(pageRefs(md).filter(r => !r.key || !given.has(r.key)).map(r => r.key || r.raw))];
+    r.push(bad.length
+      ? no('Quotes only sources the library gave it', `cites what the library didn't give it: ${bad.slice(0, 6).join('; ')}`)
+      : ok('Quotes only sources the library gave it'));
+  }
   return r.concat((AUTO[kind] || (() => []))(md, ctx));
 }
+
+// Every page reference in an output, in order. A citation the library could
+// have given has a key, "science/reader.pdf, p. 2"; anything else that points
+// at a page ([Pearson Science 7, p. 45], [reader.pdf, pp. 2-3], or a file in
+// parentheses) has none, and is never one the library gave.
+const FILE_CITE = /^\s*(?:02_sources\/)?([^[\];\n]+?\.(?:pdf|docx|md|txt|html?)),\s*(p\.\s*\d+|part\s*\d+)\s*$/i;
+const PAGE_WORD = /(?:^|[\s,])(?:p\.|pp\.|pages?|part)\s*\d/i;
+const FILE_NAME = /\.(?:pdf|docx|md|txt|html?)\b/i;
+function pageRefs(md) {
+  const text = String(md || '').replace(/<!--[\s\S]*?-->/g, '');
+  const out = [];
+  for (const m of text.matchAll(/\[([^[\]\n]{1,300})\]|\(([^()\n]{1,300})\)/g)) {
+    const square = m[1] !== undefined;
+    for (const seg of (square ? m[1] : m[2]).split(';')) {
+      const f = seg.match(FILE_CITE);
+      if (f) {
+        const n = f[2].match(/\d+/)[0];
+        out.push({ raw: seg.trim(), key: `${f[1].trim()}, ${/^p\./i.test(f[2]) ? `p. ${n}` : `part ${n}`}` });
+      } else if (PAGE_WORD.test(seg) && (square || FILE_NAME.test(seg))) {
+        out.push({ raw: square ? `[${seg.trim()}]` : `(${seg.trim()})`, key: null });
+      }
+    }
+  }
+  return out;
+}
+const citations = (md) => pageRefs(md).filter(r => r.key).map(r => r.key);
 
 // One AI read against the school's own checks. Returns [] if review is off.
 async function review(kind, md, target, callChain, cfg) {
@@ -318,4 +353,4 @@ async function review(kind, md, target, callChain, cfg) {
   }
 }
 
-module.exports = { automatic, review, ibLeaks, LESSON_KINDS, KINDS_OF_WORK };
+module.exports = { automatic, review, ibLeaks, citations, LESSON_KINDS, KINDS_OF_WORK };

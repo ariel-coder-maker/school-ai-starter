@@ -12,6 +12,11 @@ Ask which unit and which lesson number. Read the unit's `1_outline.md`,
 If the sequence row for this lesson says `summative`, use the assessment
 in `3_assessment.md`. Don't invent a new task.
 
+**Sources: the library only.** Quote or take facts only from the passages under
+"From the library" (at Level 1: passages you found in `02_sources/` and showed),
+and cite each as `[file, p. N]` or `[file, part N]` exactly as given. With no
+passages, quote no source.
+
 ## The lesson
 
 ```markdown

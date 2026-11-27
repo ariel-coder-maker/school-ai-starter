@@ -223,3 +223,100 @@ test('packGroups only for an IB MYP school', async () => {
 test('the real kit folder was not touched', () => {
   assert.equal(realVersions(), VERSIONS_BEFORE);
 });
+
+// ── The classroom library ───────────────────────────────────────────────────
+const LIB = `lib_${RUN}`;
+fs.mkdirSync(path.join(TMP, '01_curriculum', LIB), { recursive: true });
+const NOTES = fs.readFileSync(path.join(__dirname, 'fixtures', 'sample_notes.docx')).toString('base64');
+const b64 = (s) => Buffer.from(s).toString('base64');
+const libRows = async () => (await DB.db().query('select path, added_by from library_files where path like $1', [`%${LIB}%`])).rows;
+test.after(async () => { await DB.db().query('delete from library_files where path like $1', [`%${RUN}%`]).catch(() => {}); });
+
+const walkAll = (dir) => fs.readdirSync(dir, { withFileTypes: true })
+  .flatMap(e => (e.isDirectory() ? walkAll(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+test('a teacher uploads, lists and searches the library', async () => {
+  const t = await join('teacher');
+  const up = await call(pub, 'POST', '/api/library/upload', { cookie: t.cookie, body: { subject: LIB, name: 'sample_notes.docx', data: NOTES, grades: 'Grade 7, Grade 8' } });
+  assert.equal(up.status, 200, up.text);
+  assert.equal(up.json.path, `02_sources/${LIB}/sample_notes.docx`);
+  const list = await call(pub, 'GET', `/api/library?subject=${LIB}`, { cookie: t.cookie });
+  const row = list.json.find(f => f.path === up.json.path);
+  assert.deepEqual(row.grades, ['Grade 7', 'Grade 8']);
+  assert.equal(row.addedBy, t.name);
+  const s = await call(pub, 'GET', `/api/library/search?q=${encodeURIComponent('balanced forces cancel out')}&subject=${LIB}`, { cookie: t.cookie });
+  assert.equal(s.status, 200, s.text);
+  assert.equal(s.json.results.find(r => r.path === up.json.path).label, 'p. 2');
+});
+
+test('an upload stays inside 02_sources/<subject>/', async () => {
+  const t = await join('teacher');
+  const before = new Set(walkAll(TMP));
+  const up = (name, subject = LIB) => call(pub, 'POST', '/api/library/upload',
+    { cookie: t.cookie, body: { subject, name, data: b64(`# Notes\n\nA page about inclined planes and ramps, called ${name}.\n`) } });
+  assert.equal((await up('../../00_school/x.md')).json.path, `02_sources/${LIB}/x.md`);
+  assert.equal((await up('C:\\temp\\y.txt')).json.path, `02_sources/${LIB}/y.txt`);
+  assert.equal((await up('Notes été 1.md')).json.path, `02_sources/${LIB}/Notes_ete_1.md`);
+  assert.equal((await up('virus.exe')).status, 409);
+  assert.equal((await up('z.md', '../00_school')).status, 409);
+  const added = walkAll(TMP).filter(f => !before.has(f)).map(f => path.relative(TMP, f).split(path.sep).join('/'));
+  assert.ok(added.length >= 3);
+  assert.ok(added.every(f => f.startsWith(`02_sources/${LIB}/`)), added.join(', '));
+});
+
+test('a body over the limit is refused plainly', async () => {
+  const t = await join('teacher');
+  const big = await call(pub, 'POST', '/api/classes', { cookie: t.cookie, body: { label: 'x'.repeat(1.1e6) } });
+  assert.equal(big.status, 413);
+  const huge = await call(pub, 'POST', '/api/library/upload', { cookie: t.cookie,
+    body: { subject: LIB, name: 'huge.txt', data: Buffer.alloc(16 * 1024 * 1024, 'a').toString('base64') } });
+  assert.equal(huge.status, 409, huge.text.slice(0, 200));
+  assert.match(huge.json.error, /15 MB/);
+});
+
+test('only the admin or the person who added a source can remove it', async () => {
+  const owner = await join('teacher');
+  const other = await join('teacher');
+  const admin = await join('admin');
+  const up = async (name) => (await call(pub, 'POST', '/api/library/upload', { cookie: owner.cookie,
+    body: { subject: LIB, name, data: b64(`# ${name}\n\nA page about pulleys and levers for ${name}.\n`) } })).json;
+  const a = await up('mine.md');
+  const b = await up('admins.md');
+  const del = (who, id) => call(pub, 'DELETE', `/api/library/${id}`, { cookie: who.cookie, body: {} });
+  assert.equal((await del(other, a.id)).status, 403);
+  assert.equal((await call(internal, 'DELETE', `/api/library/${a.id}`, { body: {} })).status, 404);
+  assert.equal((await del(owner, a.id)).status, 200);
+  assert.equal((await del(admin, b.id)).status, 200);
+  assert.equal((await libRows()).some(r => /mine\.md|admins\.md/.test(r.path)), false);
+});
+
+test('n8n can upload and search on the internal port', async () => {
+  const up = await call(internal, 'POST', '/api/library/upload',
+    { body: { subject: LIB, name: 'from_n8n.md', data: b64('# n8n\n\nA page about hydraulic jacks lifting cars.\n'), by: 'n8n form' } });
+  assert.equal(up.status, 200, up.text);
+  // A name typed into an n8n form isn't a signed-in person, and says so.
+  assert.equal((await libRows()).find(r => r.path.endsWith('from_n8n.md')).added_by, 'n8n form (via n8n)');
+  const s = await call(internal, 'GET', '/api/library/search?q=hydraulic%20jacks');
+  assert.ok(s.json.results.some(r => r.path.endsWith('from_n8n.md')));
+});
+
+test('the command and the API give the same search', async () => {
+  const t = await join('teacher');
+  await call(pub, 'POST', '/api/library/upload', { cookie: t.cookie, body: { subject: LIB, name: 'parity.md', data: b64('# Parity\n\nA page about balanced seesaws in the playground.\n') } });
+  const api = (await call(pub, 'GET', `/api/library/search?q=balanced%20seesaws&subject=${LIB}`, { cookie: t.cookie })).json;
+  const out = require('child_process').execFileSync('node', ['library.js', 'search', 'balanced seesaws', '--subject', LIB, '--json'],
+    { cwd: path.join(__dirname, '..'), env: { ...process.env, KIT_DIR: TMP }, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out), api);
+  assert.ok(api.results.length > 0);
+});
+
+test('a body dropped part way still ends its request', async () => {
+  const { readBody } = require('../server.js');
+  const { EventEmitter } = require('events');
+  const req = new EventEmitter();
+  req.destroy = () => req.emit('close');
+  const done = readBody(req, 10);
+  req.emit('data', Buffer.alloc(40e6));
+  req.emit('data', Buffer.alloc(40e6));
+  await assert.rejects(Promise.race([done, new Promise((_, rej) => setTimeout(() => rej(new Error('still waiting')), 2000))]), /too large/);
+});

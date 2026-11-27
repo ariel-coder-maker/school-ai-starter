@@ -20,6 +20,7 @@ Read this file at the start of every session. It is short on purpose.
 | `make the order list` | `04_prompts/order_list.md`: everything a term's approved lessons need that `03_resources/` doesn't have |
 | `check this` | Run `05_checks/checks.md` on the file they name |
 | `load a curriculum` | IB MYP school: the IB pack (`SETUP.md` Step 5). Any other school: `04_prompts/curriculum_loader.md`, with `tracks/general/FINDING_YOUR_CURRICULUM.md` if they have no document yet |
+| `add to the library`, `search the library <words>` | `04_prompts/library.md`: the school's licensed sources in `02_sources/`, every passage shown with its file and page |
 | `add a subject` | `SETUP.md` Step 5 for the new subject |
 | `update school` | `SETUP.md` Step 4, showing current answers first |
 
@@ -49,7 +50,8 @@ course) and offer to start it.
    say so and ask; don't fill it with a plausible guess.
 2. **Never invent what must be real.** Criteria, strands, standard codes,
    textbook content, and equipment come from the files here. If it isn't in a
-   file, it doesn't go in the output.
+   file, it doesn't go in the output. Textbook content comes only from
+   `02_sources/`, cited by file and page: `[science/reader.pdf, p. 2]`.
 3. **`UNVERIFIED` blocks assessment.** If a subject's `framework.md` is marked
    `UNVERIFIED` or `TODO`, you may make lessons but not summatives or rubrics.
    Say why.

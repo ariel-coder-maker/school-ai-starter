@@ -12,6 +12,7 @@ improving a prompt here improves both.
 | `slides.md` | `make slides` | The slide deck for an approved lesson, with teacher notes |
 | `rubric.md` | `make a rubric` | A task-specific rubric for an approved summative |
 | `curriculum_loader.md` | `load a curriculum` | A subject's framework (criteria, strands, mark scale) from an official document, page or the school's own description, with a source on every row |
+| `library.md` | `add to the library`, `search the library <words>` | The classroom library: sources in `02_sources/`, searched, and quoted only with their file and page |
 | `order_list.md` | `make the order list` | What a term's approved lessons need that you don't have |
 
 ## Every prompt follows the same pattern

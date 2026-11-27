@@ -56,6 +56,10 @@ and the questions say "use the table above".>
   assessed by at least one question.
 - **Layout:** one part (a), (b), (c) per line. No answer box where a table
   students fill in is the answer.
+- **Sources: the library only.** Quote or take facts only from the passages under
+  "From the library" (at Level 1: passages you found in `02_sources/` and
+  showed), and cite each as `[file, p. N]` or `[file, part N]` exactly as given.
+  With no passages, quote no source.
 - **No homework** for grades whose policy (B7) says none.
 
 Then run `05_checks/checks.md`, report, and ask for approval.

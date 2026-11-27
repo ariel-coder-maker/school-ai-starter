@@ -16,16 +16,33 @@ const path = require('path');
 const kit = require('./kit.js');
 const DB = require('./db.js');
 
+const dashscope = () => (process.env.DASHSCOPE_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1').replace(/\/+$/, '');
+const local = () => String(process.env.LOCAL_AI_URL || '').replace(/\/+$/, '');
+
+// embedUrl: the provider can also make embeddings (for meaning-based library
+// search); embedBatch: how many texts it takes per request.
 const PROVIDERS = {
   anthropic:  { label: 'Anthropic',     keyEnv: 'ANTHROPIC_API_KEY',  wire: 'anthropic' },
   dashscope:  { label: 'Alibaba Qwen',  keyEnv: 'DASHSCOPE_API_KEY',  wire: 'openai',
-                url: () => `${(process.env.DASHSCOPE_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1').replace(/\/+$/, '')}/chat/completions` },
+                url: () => `${dashscope()}/chat/completions`, embedUrl: () => `${dashscope()}/embeddings`, embedBatch: 10 },
   deepseek:   { label: 'DeepSeek',      keyEnv: 'DEEPSEEK_API_KEY',   wire: 'openai', url: () => 'https://api.deepseek.com/v1/chat/completions' },
-  gemini:     { label: 'Google Gemini', keyEnv: 'GEMINI_API_KEY',     wire: 'openai', url: () => 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' },
+  gemini:     { label: 'Google Gemini', keyEnv: 'GEMINI_API_KEY',     wire: 'openai', url: () => 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+                embedUrl: () => 'https://generativelanguage.googleapis.com/v1beta/openai/embeddings' },
   nvidia:     { label: 'NVIDIA',        keyEnv: 'NVIDIA_API_KEY',     wire: 'openai', url: () => 'https://integrate.api.nvidia.com/v1/chat/completions' },
-  openai:     { label: 'OpenAI',        keyEnv: 'OPENAI_API_KEY',     wire: 'openai', url: () => 'https://api.openai.com/v1/chat/completions' },
-  openrouter: { label: 'OpenRouter',    keyEnv: 'OPENROUTER_API_KEY', wire: 'openai', url: () => 'https://openrouter.ai/api/v1/chat/completions' },
+  openai:     { label: 'OpenAI',        keyEnv: 'OPENAI_API_KEY',     wire: 'openai', url: () => 'https://api.openai.com/v1/chat/completions',
+                embedUrl: () => 'https://api.openai.com/v1/embeddings' },
+  openrouter: { label: 'OpenRouter',    keyEnv: 'OPENROUTER_API_KEY', wire: 'openai', url: () => 'https://openrouter.ai/api/v1/chat/completions',
+                embedUrl: () => 'https://openrouter.ai/api/v1/embeddings' },
+  // Any OpenAI-compatible server the school runs itself (Ollama, LM Studio,
+  // vLLM): nothing leaves the school. LOCAL_AI_KEY only if the server wants one.
+  local:      { label: 'A model on your own computer or network', keyEnv: null, keyOptional: 'LOCAL_AI_KEY', urlEnv: 'LOCAL_AI_URL', wire: 'openai',
+                url: () => `${local()}/chat/completions`, embedUrl: () => `${local()}/embeddings` },
   practice:   { label: 'Practice run (no AI, no cost)', keyEnv: null, wire: 'practice' },
+};
+
+const authHeader = (p) => {
+  const key = p.keyEnv ? process.env[p.keyEnv] : (p.keyOptional && process.env[p.keyOptional]);
+  return key ? { Authorization: `Bearer ${key}` } : {};
 };
 
 const CONFIG = path.join(kit.KIT, 'engine', 'config', 'model_chain.json');
@@ -46,6 +63,7 @@ function chain() {
     let usable = true; let why = 'ready';
     if (!p) { usable = false; why = `unknown provider "${s.provider}" (known: ${Object.keys(PROVIDERS).join(', ')})`; }
     else if (!model) { usable = false; why = `no model name: set ${String(s.model).replace(/[${}]/g, '')} in engine/.env`; }
+    else if (p.urlEnv && !process.env[p.urlEnv]) { usable = false; why = `no address: set ${p.urlEnv} in engine/.env`; }
     else if (p.keyEnv && !process.env[p.keyEnv]) { usable = false; why = `no key: ${p.keyEnv} is empty in engine/.env`; }
     return { position: i + 1, provider: s.provider, label: p ? p.label : s.provider, model,
       price: s.price_per_m || { in: null, out: null }, usable, why };
@@ -81,7 +99,7 @@ async function callOpenAIWire(step, req) {
   const p = PROVIDERS[step.provider];
   const res = await fetch(p.url(), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env[p.keyEnv]}` },
+    headers: { 'Content-Type': 'application/json', ...authHeader(p) },
     body: JSON.stringify({
       model: step.model,
       max_tokens: req.maxTokens,
@@ -125,7 +143,7 @@ async function callOne(step, req) {
 
 // Call down the chain until one provider answers. Returns the answer, the model
 // that gave it, its cost, and every step tried.
-async function callChain(req) {
+async function checkLimit() {
   const limit = Number(process.env.MONTHLY_LIMIT_USD || 0);
   if (limit > 0) {
     const spent = await DB.monthSpend();
@@ -134,6 +152,10 @@ async function callChain(req) {
         + 'Raise it in engine/.env if the budget holder agrees, then restart the engine.');
     }
   }
+}
+
+async function callChain(req) {
+  await checkLimit();
   const steps = chain();
   const tried = [];
   const maxTokens = req.maxTokens || config().max_tokens || 32000;
@@ -160,4 +182,69 @@ async function callChain(req) {
     + 'Add a key to engine/.env (see engine/PROVIDERS.md), or set ENGINE_PRACTICE=1 to try the flow for free.');
 }
 
-module.exports = { PROVIDERS, chain, callChain, config };
+// The embedding model for meaning-based library search: the "embeddings" block
+// of model_chain.json. Empty means off; search then matches words only. Never
+// used in practice mode.
+function embedding() {
+  if (process.env.ENGINE_PRACTICE === '1') {
+    return { provider: '', model: '', price: { in: null }, usable: false, why: 'practice mode: meaning search is off' };
+  }
+  let e = {};
+  try { e = config().embeddings || {}; } catch (err) { e = {}; }
+  const p = PROVIDERS[e.provider];
+  const model = expand(e.model);
+  const floor = Number(e.min_similarity);
+  const base = { provider: e.provider || '', model, price: e.price_per_m || { in: null },
+    minSimilarity: Number.isFinite(floor) ? floor : 0.35 };
+  const off = (why) => ({ ...base, usable: false, why });
+  if (!e.provider) return off('off: no embedding model in engine/config/model_chain.json');
+  if (!p || !p.embedUrl) {
+    return off(`"${e.provider}" can't make embeddings here (use one of: ${Object.keys(PROVIDERS).filter(k => PROVIDERS[k].embedUrl).join(', ')})`);
+  }
+  if (!model) return off('no embedding model name in engine/config/model_chain.json');
+  if (p.urlEnv && !process.env[p.urlEnv]) return off(`no address: set ${p.urlEnv} in engine/.env`);
+  if (p.keyEnv && !process.env[p.keyEnv]) return off(`no key: ${p.keyEnv} is empty in engine/.env`);
+  return { ...base, usable: true, why: 'ready' };
+}
+
+// Vectors for texts, in the order given, in batches the provider accepts.
+// Every request is logged with its tokens and cost, like any other AI call.
+async function embed(texts, { target } = {}) {
+  const step = embedding();
+  if (!step.usable) throw new Error(step.why);
+  await checkLimit();
+  const p = PROVIDERS[step.provider];
+  const size = p.embedBatch || 64;
+  const vectors = [];
+  let cost = 0;
+  for (let i = 0; i < texts.length; i += size) {
+    const batch = texts.slice(i, i + size);
+    try {
+      const res = await fetch(p.embedUrl(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeader(p) },
+        body: JSON.stringify({ model: step.model, input: batch }),
+        signal: AbortSignal.timeout(2 * 60 * 1000),
+      });
+      const body = await res.text();
+      if (!res.ok) throw new Error(`the embedding model answered HTTP ${res.status}: ${body.slice(0, 160).replace(/\s+/g, ' ')}`);
+      const j = JSON.parse(body);
+      const data = (j.data || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0));
+      if (data.length !== batch.length || data.some(d => !Array.isArray(d.embedding))) {
+        throw new Error('the embedding model gave the wrong number of vectors');
+      }
+      const tokens = (j.usage && (j.usage.prompt_tokens || j.usage.total_tokens)) || 0;
+      const c = costOf({ price: { in: step.price.in, out: 0 } }, tokens, 0);
+      await DB.logCall({ kind: 'embed', target, provider: step.provider, model: step.model, tokensIn: tokens, tokensOut: 0,
+        cost: c.usd, ok: true, note: c.known ? null : 'price unknown: add it to model_chain.json' });
+      vectors.push(...data.map(d => d.embedding));
+      cost += c.usd;
+    } catch (e) {
+      await DB.logCall({ kind: 'embed', target, provider: step.provider, model: step.model, ok: false, note: String(e.message || e).slice(0, 300) });
+      throw e;
+    }
+  }
+  return { vectors, model: step.model, cost };
+}
+
+module.exports = { PROVIDERS, chain, callChain, config, embedding, embed };

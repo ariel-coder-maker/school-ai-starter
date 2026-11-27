@@ -79,6 +79,19 @@ One answer in setup (A8, "program") is the only switch.
   neutral, and a check fails any IB-only term in a non-IB school's work unless
   that school wrote the term in its own files.
 
+## The classroom library
+
+The sources your school is licensed to use, in `02_sources/`, become a library
+teachers can search: each file is read page by page into short passages. Search
+works with no extra key. If you name an embedding model, it also finds passages
+by meaning ("rubbing" finds "friction").
+
+When the engine makes a unit, lesson, worksheet or slides, it searches the
+library for the topic and gives the AI the passages it found. The AI may quote
+only those, and must cite each one by file and page, like
+`[science/reader.pdf, p. 2]`, so you can check it. A check fails any citation
+the library didn't give it. With nothing found, the AI quotes no source.
+
 ## Level 2: the engine
 
 Level 1 is the folder and your AI tool, and the AI follows the prompts and

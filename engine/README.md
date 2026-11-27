@@ -26,13 +26,15 @@ you through Docker, keys and the first run (`SETUP.md`, Step 3).
 | `gen/public/` | The teacher app: sign-in, my classes, units, lessons, files, admin |
 | `gen/lib/auth.js`, `gen/users.js` | Accounts, invite links and sessions; `node users.js invite teacher` |
 | `gen/curriculum.js` | Loads a subject's framework: the IB pack, or a PDF, web page or text file; `verify` marks it checked |
-| `gen/lib/sources.js` | Reads a PDF, web page or text file safely (public addresses only, size limit) |
+| `gen/lib/sources.js` | Reads a PDF, Word file, web page or text file safely (public addresses only, size limit) |
+| `gen/library.js`, `gen/lib/library.js` | The classroom library: sources in `02_sources/` read into passages with their page, searched by words (no key) and, optionally, by meaning |
 | `gen/school.js` | Reading and editing the school layer from the Admin page, keeping earlier versions |
 | `gen/test/` | Unit tests: `node --test test/*.test.js` |
 | `test/publish_audit.py` | Scans every file and commit for keys, emails and school data before anything is published |
 | `gen/lib/` | Reading the kit folder, the database, the model chain, the checks |
 | `gen/practice/` | Worked examples, returned instead of AI answers when `ENGINE_PRACTICE=1` |
 | `workflows/teacher_form.json` | An n8n form that makes a step through the engine |
+| `workflows/library_add.json`, `workflows/library_search.json` | n8n forms that add a source to the library and search it, through the engine |
 | `test/practice_test.sh` | The whole engine end to end, in practice mode, in a throwaway copy |
 
 ## Upgrading from the first version (no sign-in)
@@ -68,6 +70,22 @@ docker compose -f engine/docker-compose.yml exec engine node approve.js 01_curri
 ```bash
 docker compose -f engine/docker-compose.yml exec engine node curriculum.js load --subject science --from 02_sources/guide.pdf
 ```
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node library.js add 02_sources/science/reader.pdf --subject science --grades "Grade 7"
+```
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node library.js search "balanced forces" --subject science
+```
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node library.js reindex
+```
+
+To use the two library forms in n8n, import them like the teacher form
+(`n8n import:workflow --input=/workflows/library_add.json`, then
+`library_search.json`), publish them, and restart n8n.
 
 Most people never need these: the teacher page does the same.
 

@@ -39,6 +39,10 @@ teaching slide. The talk goes here, not on the slide.>
   non-example, not first met on a `check` slide.
 - **Readable from the back:** large text, never more than about 40 words on a
   slide; long tables split across slides. Every figure is named and sourced.
+- **Sources: the library only.** Quote or take facts only from the passages under
+  "From the library" (at Level 1: passages you found in `02_sources/` and
+  showed), and cite each as `[file, p. N]` or `[file, part N]` exactly as given.
+  With no passages, quote no source.
 - **No invented links or videos.** A video or simulation is named with its
   real address, and a person must open it before it's used.
 

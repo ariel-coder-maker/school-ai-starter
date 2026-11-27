@@ -28,7 +28,7 @@ echo "Copying the kit to $T"
 # Only what git would publish: tracked files, plus new ones not ignored. Never
 # the maintainer's own school data, .env or node_modules.
 (cd "$KIT" && git ls-files -co --exclude-standard -z | tar --null -T - -cf -) | (cd "$T" && tar -xf -)
-cp -r "$KIT/examples/sample_school/"{00_school,01_curriculum,03_resources,05_checks} "$T/"
+cp -r "$KIT/examples/sample_school/"{00_school,01_curriculum,02_sources,03_resources,05_checks} "$T/"
 cp "$T/engine/.env.example" "$T/engine/.env"
 sed -i 's/^N8N_PORT=.*/N8N_PORT=5690/; s/^ENGINE_PORT=.*/ENGINE_PORT=3010/; s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=kit-test-only/' "$T/engine/.env"
 echo "ENGINE_PRACTICE=1" >> "$T/engine/.env"
@@ -48,6 +48,11 @@ echo "First run"
 expect "first_run finds the sample school"           "framework VERIFIED"           E node first_run.js
 expect "the practice model is ready"                 "practice"                     E node chain.js
 
+echo "The classroom library"
+expect "the sample reader goes into the library"     "added 1"                      E node library.js reindex
+expect "a search finds the ferry on page 2"          "science/forces_reader.pdf · p. 2" E node library.js search ferry --subject science
+expect "a search with no match says so"              "Nothing in the library matches" E node library.js search zzqxw --subject science
+
 echo "Gates"
 expect "sequence refused before an outline exists"   "has not been made yet"        E node step.js sequence $U
 expect "outline made, every check passed"            "Every check passed"           E node step.js outline --subject science --grade "Grade 7" --term 1 --topic Forces
@@ -60,7 +65,15 @@ expect "assessment made"                             "Made .*3_assessment"      
 expect "assessment approved"                         "Approved"                     E node approve.js $D/3_assessment.md --by "Test Teacher"
 expect "rubric made"                                 "Made .*3_rubric"              E node step.js rubric $U
 expect "worksheet refused before its lesson"         "has not been made yet"        E node step.js worksheet $U --lesson 3 $L
-expect "lesson made, minutes add up"                 "pass  Minutes add up"         E node step.js lesson $U --lesson 3 $L
+LES=$(E node step.js lesson $U --lesson 3 $L 2>&1)
+expect "lesson made, minutes add up"                 "pass  Minutes add up"         echo "$LES"
+expect "the lesson quotes only what the library gave" "pass  Quotes only sources the library gave it" echo "$LES"
+expect "a citation the library didn't give fails"    "FAIL  Quotes only sources"    E env F="$O/L03_lesson.md" node -e '
+  const kit = require("./lib/kit.js"); const checks = require("./lib/checks.js");
+  const md = kit.read(process.env.F).replace("[science/forces_reader.pdf, p. 2]", "[science/nope.pdf, p. 1]");
+  const ctx = { subject: "science", fw: kit.framework("science"), cal: kit.calendar(), program: kit.program(), ownText: "",
+    library: [{ cite: "science/forces_reader.pdf, p. 2" }] };
+  for (const c of checks.automatic("lesson", md, ctx)) console.log(`${c.pass ? "pass" : "FAIL"}  ${c.check}`);'
 expect "lesson approved, Word file made"             "L03_lesson.docx"              E node approve.js $O/L03_lesson.md --by "Test Teacher"
 expect "worksheet made"                              "Made .*L03_worksheet"         E node step.js worksheet $U --lesson 3 $L
 expect "slides made"                                 "Made .*L03_slides"            E node step.js slides $U --lesson 3 $L
@@ -144,6 +157,26 @@ expect "the result link uses the chosen port"        "localhost:5690/"          
 for i in $(seq 1 30); do docker exec ${P}-postgres-1 psql -U school_ai -d school_ai -tAc "select count(*) from runs where kind='order_list'" | grep -q '^[2-9]' && break; sleep 2; done
 expect "the form reached the engine"                 "^[2-9]"                       docker exec ${P}-postgres-1 psql -U school_ai -d school_ai -tAc "select count(*) from runs where kind='order_list'"
 expect "the form's result page says what was made"   "Made: 06_outputs/order_lists/term1.md" curl -s --max-time 30 "${WAIT/localhost/127.0.0.1}"
+
+echo "The n8n library forms"
+expect "n8n imports the add-to-library form"         "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/library_add.json
+expect "n8n imports the search form"                 "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/library_search.json
+expect "n8n publishes the add form"                  "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=LibraryAddForm01
+expect "n8n publishes the search form"               "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=LibrarySearchForm01
+docker restart ${P}-n8n-1 >/dev/null
+for i in $(seq 1 60); do docker logs ${P}-n8n-1 2>&1 | grep -q 'Activated workflow "Search the classroom library' && break; sleep 2; done
+for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5690/form/add-to-library | grep -q 200 && break; sleep 2; done
+NOTES_FILE="$KIT/engine/gen/test/fixtures/sample_notes.docx"
+command -v cygpath >/dev/null 2>&1 && NOTES_FILE=$(cygpath -m "$NOTES_FILE")
+curl -s -X POST http://127.0.0.1:5690/form/add-to-library -F "field-0=@$NOTES_FILE" -F 'field-1=science' -F 'field-2=Grade 7' -F 'field-3=Form Teacher' >/dev/null
+for i in $(seq 1 30); do docker exec ${P}-postgres-1 psql -U school_ai -d school_ai -tAc "select added_by from library_files where path like '%sample_notes.docx'" | grep -q . && break; sleep 2; done
+expect "the add form put the file in the library"     "^Form Teacher \(via n8n\)$"               docker exec ${P}-postgres-1 psql -U school_ai -d school_ai -tAc "select added_by from library_files where path = '02_sources/science/sample_notes.docx'"
+R=$(curl -s -X POST http://127.0.0.1:5690/form/search-library -F 'field-0=balanced forces cancel out' -F 'field-1=science')
+WAIT=$(echo "$R" | grep -oE '"formWaitingUrl":"[^"]*"' | cut -d'"' -f4)
+expect "the search form shows the passage and its page" "sample_notes.docx · p. 2"   curl -s --max-time 30 "${WAIT/localhost/127.0.0.1}"
+CMD=$(E node library.js search ferry --subject science --json 2>&1)
+API=$(docker exec ${P}-n8n-1 wget -qO- 'http://engine:3001/api/library/search?q=ferry&subject=science' 2>&1)
+expect "the command and n8n's port give the same search" "^same$"                    python3 -c 'import json,sys; print("same" if json.loads(sys.argv[1]) == json.loads(sys.argv[2]) else "different")' "$CMD" "$API"
 
 # --- Phase 2: program packs, the loader, and keeping IB out of the way ---
 echo "Isolation and the loader (general school)"

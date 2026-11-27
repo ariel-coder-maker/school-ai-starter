@@ -21,6 +21,33 @@ few cents.
 | **Google Gemini** | `GEMINI_API_KEY` | aistudio.google.com → *Get API key* | `gemini-flash-latest` | $0.50 / $3.00 | Has a free tier with lower limits. The name always points at Google's current Flash model |
 | **OpenAI** | `OPENAI_API_KEY`, `OPENAI_MODEL` | platform.openai.com → *API keys* | the model you choose | set it in `model_chain.json` | Add the model's price to `config/model_chain.json` so costs are logged correctly |
 | **OpenRouter** | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | openrouter.ai → *Keys* | the model you choose | set it in `model_chain.json` | One key, many models |
+| **A model on your own computer** | `LOCAL_AI_URL` (and `LOCAL_AI_KEY` only if your server asks for one) | none: you run it (Ollama, LM Studio, vLLM) | the model you run | free | Nothing leaves your school. Not in the chain until you add it. From the engine's container, a model on the same computer is usually at `http://host.docker.internal:11434/v1` (Ollama) |
+
+## Optional: library search by meaning (embeddings)
+
+The classroom library searches by **words** with no key at all. If you also
+want it to find passages by **meaning** (a search for "rubbing" finding a
+passage about "friction"), name an embedding model in the `embeddings` block of
+`config/model_chain.json`. It's off until you do, and never runs in practice
+mode.
+
+| Provider | `"provider"` | A current embedding model | Price per million tokens | Notes |
+|---|---|---|---|---|
+| Google Gemini | `gemini` | `gemini-embedding-001` | check Google's page | Uses your `GEMINI_API_KEY`. `gemini-embedding-2` is newer; the two can't be mixed |
+| Alibaba Qwen | `dashscope` | `text-embedding-v4` | $0.07 | Takes 10 passages per request, so adding a long book takes a little longer |
+| OpenAI | `openai` | `text-embedding-3-small` | check OpenAI's page | Uses your `OPENAI_API_KEY` |
+| Your own computer | `local` | for example `nomic-embed-text` in Ollama | free | Set `LOCAL_AI_URL` |
+
+Put the price in `price_per_m.in` so the cost is logged; if you leave it `null`
+the engine logs the call and notes that the price is unknown. `min_similarity`
+(0.35 to start) is how close in meaning a passage must be to count as found;
+models differ, so if meaning searches bring back passages unrelated to the
+words, raise it. Each passage is
+turned into numbers once, when it's added. Each search costs one short call.
+
+If you change the embedding model later, run
+`docker compose -f engine/docker-compose.yml exec engine node library.js reindex --force`:
+numbers from two different models can't be compared.
 
 ## Changing the order
 

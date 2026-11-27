@@ -23,6 +23,11 @@ Refuse to go on, and say why, if the lessons per unit (B4) or taught minutes
 If `framework.md` is `UNVERIFIED` or `TODO`, you can make steps 1 and 2, but
 not step 3. Say so at the start.
 
+**Sources: the library only.** Quote or take facts only from the passages under
+"From the library" (at Level 1: passages you found in `02_sources/` and showed),
+and cite each as `[file, p. N]` or `[file, part N]` exactly as given. With no
+passages, quote no source.
+
 ## Step 1 · Outline → `1_outline.md`
 
 ```markdown
