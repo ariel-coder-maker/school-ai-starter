@@ -171,6 +171,15 @@ async function checkLimit() {
   }
 }
 
+// A run with its own spending limit (RUN_LIMIT_USD, counted from RUN_STARTED_AT,
+// or from when the engine started): null when there is none.
+const ENGINE_STARTED = new Date().toISOString();
+async function runBudget() {
+  const limit = Number(process.env.RUN_LIMIT_USD || 0);
+  if (!(limit > 0)) return null;
+  return { limit, spent: await DB.spendSince(process.env.RUN_STARTED_AT || ENGINE_STARTED) };
+}
+
 // only: a list of providers, the only ones that may be sent this request (the
 // school's list for student work). Nothing outside it is tried, not even when
 // every allowed provider fails. Practice mode sends nothing anywhere, so it is
@@ -203,8 +212,18 @@ async function callChain(req, { only } = {}) {
   }
   const tried = [];
   const maxTokens = req.maxTokens || config().max_tokens || 32000;
+  const run = await runBudget();
   for (const step of steps) {
     if (!step.usable) { tried.push({ model: step.model || step.provider, skipped: step.why }); continue; }
+    if (run) {
+      // The most this call could cost: the whole request in, the longest answer out.
+      const ceiling = costOf(step, Math.ceil((String(req.system || '').length + String(req.user || '').length) / 3), maxTokens);
+      if (!ceiling.known && step.provider !== 'practice') { tried.push({ model: step.model, skipped: "its price is unknown, so it can't be kept under RUN_LIMIT_USD" }); continue; }
+      if (run.spent + ceiling.usd > run.limit) {
+        tried.push({ model: step.model, skipped: `This run has reached its US$${run.limit} limit ($${run.spent.toFixed(4)} spent; this call could cost up to $${ceiling.usd.toFixed(4)})` });
+        continue;
+      }
+    }
     try {
       const out = await callOne(step, { ...req, maxTokens });
       if (!out.text || !out.text.trim()) throw new Error('the answer was empty');
@@ -222,6 +241,8 @@ async function callChain(req, { only } = {}) {
     }
   }
   const lines = tried.map(t => `  ${t.model}: ${t.skipped || t.failed}`).join('\n');
+  const capped = tried.find(t => /^This run has reached/.test(t.skipped || ''));
+  if (capped) throw new Error(`${capped.skipped}. Nothing more is sent in this run.\nWhat each model said:\n${lines}`);
   if (only) throw new Error(`${allowedNote}What each one said:\n${lines}\nNo other provider was tried: student work goes only where the school allows.`);
   throw new Error(`No AI model could answer. What each one said:\n${lines}\n`
     + 'Add a key to engine/.env (see engine/PROVIDERS.md), or set ENGINE_PRACTICE=1 to try the flow for free.');

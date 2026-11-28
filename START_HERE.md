@@ -24,6 +24,7 @@ Read this file at the start of every session. It is short on purpose.
 | `load a curriculum` | IB MYP school: the IB pack (`SETUP.md` Step 5). Any other school: `04_prompts/curriculum_loader.md`, with `tracks/general/FINDING_YOUR_CURRICULUM.md` if they have no document yet |
 | `give feedback` | `04_prompts/feedback.md`: draft feedback on anonymized student work against the approved rubric, only if `00_school/student_work.md` allows it |
 | `add to the library`, `search the library <words>` | `04_prompts/library.md`: the school's licensed sources in `02_sources/`, every passage shown with its file and page |
+| `check before sharing` | `04_prompts/share_check.md`: before the folder or a copy goes to anyone, what must never leave the school and what should stay inside it. Changes nothing |
 | `add a subject` | `SETUP.md` Step 5 for the new subject |
 | `update school` | `SETUP.md` Step 4, showing current answers first |
 

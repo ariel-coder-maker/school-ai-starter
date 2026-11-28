@@ -133,6 +133,23 @@ only those, and must cite each one by file and page, like
 `[science/reader.pdf, p. 2]`, so you can check it. A check fails any citation
 the library didn't give it. With nothing found, the AI quotes no source.
 
+## Before you share anything
+
+Type `check before sharing` (or run `node engine/gen/share_check.js`) before
+the folder, or a copy of it, goes to anyone. It changes nothing and never shows
+what it found, only where and what kind. It sorts what it finds three ways:
+
+- **Never share these:** keys (`engine/.env`), student work, the library's
+  licensed sources, backups and the engine's database, email addresses,
+  computer paths with someone's name, private network addresses.
+- **Only inside your school:** your school's name and town (from A7), the names
+  of people who approved work, and any word you list in
+  `00_school/private_words.md`.
+- **Check these yourself:** PDFs, and any file it couldn't read.
+
+It looks inside Word and PowerPoint files too. A folder with a `.git` history
+holds every earlier version as well: share a copy without it.
+
 ## Three ways to run every part
 
 Every part (setting up the school, units, lessons, materials, the library,

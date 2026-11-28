@@ -82,6 +82,9 @@ test('libraryContext gives the passages and their citations', async () => {
   const r = await libraryContext({ subject: RUN, grade: 'Grade 7', topic: 'balanced forces ferry' });
   assert.match(r.text, new RegExp(`\\[${RUN}/forces_reader\\.pdf, p\\. 2\\]`));
   assert.ok(r.given.some(g => g.cite === `${RUN}/forces_reader.pdf, p. 2`));
+  // A real model joined two pages into "pp. 2–3", which no check can accept.
+  assert.match(r.text, /one page per citation/i);
+  assert.match(r.text, /never a range/i);
   const none = await libraryContext({ subject: `${RUN}_empty`, grade: 'Grade 7', topic: 'zzqxw qqvwz' });
   assert.match(none.text, /The library has nothing on this topic\. Quote no source\./);
   assert.deepEqual(none.given, []);

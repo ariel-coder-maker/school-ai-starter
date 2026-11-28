@@ -56,6 +56,25 @@ whichever you use.
 Most people should stay at Level 1 until it has produced something they'd
 actually teach.
 
+**Try it free first.** With `ENGINE_PRACTICE=1` in `engine/.env`, the engine
+answers every step with a worked example instead of calling an AI: no key, no
+cost, and every gate, check, approval and Word or PowerPoint file works as it
+will with a real model.
+
+## What it does, and three ways to run each part
+
+Setting up the school, inviting teachers, units (outline, sequence,
+assessment), rubrics, lesson plans, worksheets, slides, teacher notes, the
+practical set-up sheet, the order list, the classroom library, feedback on
+student work, checks, the admin's health and backups, export to your planner,
+and loading a curriculum framework.
+
+At Level 2 every one of them runs three ways, with the same result: a
+command, the teacher app, or an n8n workflow (one command,
+`bash engine/n8n_setup.sh`, sets them all up). At Level 1 your AI tool follows
+the same prompts and checks. `docs/REAL_RUN.md` shows what every part cost
+with a real AI model: about two cents for all of them.
+
 ## The parts: use only what you need
 
 | Folder | What it is | Who fills it |
@@ -86,6 +105,10 @@ how the parts connect.
   teacher, and deleted after the number of days your school sets.
 - **Publish to students.** A person approves every step.
 - **Supply textbooks.** Use only the sources your school is licensed to use.
+- **Let anything private out by accident.** Type `check before sharing` (or
+  run `node engine/gen/share_check.js`) before the folder or a copy of it goes
+  to anyone: it finds keys, student work, licensed sources, backups and private
+  details, and never shows what it found.
 
 ## Cost
 

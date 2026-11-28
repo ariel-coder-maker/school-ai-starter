@@ -26,7 +26,7 @@ Prepare by: <when it must be ready, e.g. "the school day before the lesson">
 ## Materials
 | Item | Quantity | From | Why |
 |---|---|---|---|
-| <item> | <how many, with units> | <the 03_resources/ file that lists it, or ORDER> | <what it's for in the lesson> |
+| <item> | <how many, with units> | <the file that lists it, with its folder, e.g. 03_resources/materials.md; or ORDER> | <what it's for in the lesson> |
 
 ## Stations
 <How many stations, who works at each, and what is on each one.>

@@ -33,6 +33,21 @@ cp "$T/engine/.env.example" "$T/engine/.env"
 sed -i 's/^N8N_PORT=.*/N8N_PORT=5690/; s/^ENGINE_PORT=.*/ENGINE_PORT=3010/; s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=kit-test-only/' "$T/engine/.env"
 echo "ENGINE_PRACTICE=1" >> "$T/engine/.env"
 
+echo "Nothing sensitive in what git would publish"
+# The maintainer's publish audit: every file in every commit on this branch.
+# Exit 0 is the only pass. A computer with no private-terms file (any kit user)
+# runs the general checks with an empty list, and says so.
+if command -v python3 >/dev/null 2>&1; then
+  TERMS="$KIT/engine/test/.audit_private_terms"; WHAT="the publish audit finds nothing"; MORE=""
+  # Without the maintainer's private terms this is a school's own copy: its
+  # commits may carry its own email, which is theirs to keep, not a finding.
+  if [ ! -f "$TERMS" ]; then TERMS="$T/no_private_terms"; : > "$TERMS"; MORE="--skip-identities"; WHAT="$WHAT (general checks only: no private-terms file on this computer)"; fi
+  AUDIT=$(python3 "$KIT/engine/test/publish_audit.py" "$KIT" --ref HEAD --private-terms "$TERMS" $MORE 2>&1)
+  if [ $? -eq 0 ]; then ok "$WHAT"; else bad "$WHAT" "$(echo "$AUDIT" | grep -E '^(##|  )' | head -12)"; fi
+else
+  echo "  skip  the publish audit (no python3 on this computer)"
+fi
+
 echo "Starting the engine (first start installs its libraries: about a minute)"
 docker compose -f "$T/engine/docker-compose.yml" -p $P down -v >/dev/null 2>&1
 docker compose -f "$T/engine/docker-compose.yml" -p $P up -d >/dev/null 2>&1 || { echo "docker compose failed"; exit 1; }

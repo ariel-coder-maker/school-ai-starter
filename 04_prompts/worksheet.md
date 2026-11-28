@@ -58,7 +58,7 @@ and the questions say "use the table above".>
   students fill in is the answer.
 - **Sources: the library only.** Quote or take facts only from the passages under
   "From the library" (at Level 1: passages you found in `02_sources/` and
-  showed), and cite each as `[file, p. N]` or `[file, part N]` exactly as given.
+  showed), and cite each as `[file, p. N]` or `[file, part N]` exactly as given, one page per citation (never a range like "pp. 2–3").
   With no passages, quote no source.
 - **No homework** for grades whose policy (B7) says none.
 

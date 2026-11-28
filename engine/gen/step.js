@@ -58,7 +58,7 @@ async function libraryContext({ subject, grade, topic }) {
   const given = [...new Set(results.map(cite))].map(c => ({ cite: c }));
   const head = '# From the library (02_sources/)';
   const text = results.length
-    ? `${head}\n\nQuote or take facts only from these passages (or a passage the approved steps above already cite), and cite each exactly as shown, for example [${cite(results[0])}].\n\n`
+    ? `${head}\n\nQuote or take facts only from these passages (or a passage the approved steps above already cite), and cite each exactly as shown, for example [${cite(results[0])}]. One page per citation, never a range: for two pages, write two citations.\n\n`
       + results.map(r => `### [${cite(r)}]\n\n${r.text}`).join('\n\n')
     : `${head}\n\nThe library has nothing on this topic. Quote no source.`;
   return { text, given };
@@ -272,7 +272,7 @@ async function build(kind, a) {
 }
 
 function reportMd(target, out, all, cost) {
-  const rows = all.map(c => `| ${c.pass ? 'pass' : '**FAIL**'} | ${c.check} | ${String(c.why || '').replace(/\|/g, '/')} | ${c.by || ''} |`);
+  const rows = all.map(c => `| ${c.na ? 'n/a' : c.pass ? 'pass' : '**FAIL**'} | ${c.check} | ${String(c.why || '').replace(/\|/g, '/')} | ${c.by || ''} |`);
   const failed = all.filter(c => !c.pass).length;
   return `# Checks · ${path.basename(target)}\n\nMade by ${out.model} · cost $${cost.toFixed(4)} · ${new Date().toISOString()}\n\n`
     + `${failed ? `**${failed} check(s) failed.** Read them, then regenerate with feedback or fix the file by hand before approving.` : 'Every check passed. It still needs a person\'s approval.'}\n\n`
@@ -296,7 +296,7 @@ async function main() {
     await DB.ensureSchema();
     const r = await build(kind, a);
     console.log(`Made ${r.file} with ${r.model} for $${r.cost.toFixed(4)}.`);
-    for (const c of r.checks) console.log(`  ${c.pass ? 'pass' : 'FAIL'}  ${c.check}${c.pass ? '' : `: ${c.why}`}`);
+    for (const c of r.checks) console.log(`  ${c.na ? 'n/a ' : c.pass ? 'pass' : 'FAIL'}  ${c.check}${c.pass && !c.na ? '' : `: ${c.why}`}`);
     console.log(r.failed ? `\n${r.failed} check(s) failed. Regenerate with --feedback, or fix the file, then approve it.`
       : `\nEvery check passed. Read it, then approve it: node approve.js ${r.file} --by "Your name"`);
   } catch (e) {

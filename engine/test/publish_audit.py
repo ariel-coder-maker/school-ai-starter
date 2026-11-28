@@ -39,7 +39,9 @@ git = lambda *a: subprocess.run(['git', '-C', repo, *a], capture_output=True).st
 # Patterns anyone may read. Nothing here identifies a person or a school.
 KEYS = {
     'Anthropic key':       rb'sk-ant-[A-Za-z0-9_\-]{20,}',
-    'sk- style key':       rb'\bsk-[A-Za-z0-9]{20,}',
+    'sk- style key':       rb'\bsk-[A-Za-z0-9_\-]{20,}',
+    'Groq key':            rb'\bgsk_[A-Za-z0-9]{20,}',
+    'Hugging Face token':  rb'\bhf_[A-Za-z0-9]{20,}',
     'Google key':          rb'AIza[0-9A-Za-z_\-]{30,}',
     'NVIDIA key':          rb'nvapi-[A-Za-z0-9_\-]{20,}',
     'GitHub token':        rb'gh[pousr]_[A-Za-z0-9]{30,}',
@@ -48,20 +50,21 @@ KEYS = {
     'JWT':                 rb'eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.',
     # A secret written out as text: a quoted literal in code, or a filled-in
     # KEY=value line. Variables (password: body.password) are not findings.
-    'password or token as text': rb'(?i)(password|passwd|secret|token|api_key)["\']?[ \t]*[:=][ \t]*["\'][^\s"\']{8,}["\']',
-    'filled-in secret line':     rb'(?m)^[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|API_KEY)[ \t]*=[ \t]*[^\s#]{8,}',
+    'password or token as text': rb'(?i)(password|passwd|secret|token|api_?key)["\']?[ \t]*[:=][ \t]*["\'][^\s"\']{8,}["\']',
+    'filled-in secret line':     rb'(?m)^[ \t]*(?:export[ \t]+)?[A-Z0-9_]*(PASSWORD|SECRET|TOKEN|_KEY)[ \t]*=[ \t]*["\']?[^\s#"\']{8,}',
 }
 PERSONAL = {
     'email address':       rb'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}',
     # /home/node/ is the n8n container's own folder, not a person's.
     'personal path':       rb'(?i)C:[\\/]+Users[\\/]+[A-Za-z0-9_.\-]+|/home/(?!node/)[a-z][a-z0-9_\-]+/|/Users/[A-Za-z][A-Za-z0-9_\-]+/',
-    'private IP address':  rb'\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\b',
+    # All four parts: "10.11.26" is a date and "10.2.1" a section number.
+    'private IP address':  rb'\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})\b(?!\.\d)',
     'phone number':        rb'\+\d{2,3}[\s\-]?\d{2,4}[\s\-]?\d{3,4}[\s\-]?\d{3,4}',
     # Built from parts so this file doesn't match itself.
     'student-data words':  rb'(?i)\b(student' + rb'_name|student' + rb' id|date of' + rb' birth|guardian' + rb' email|parent' + rb' email|grade' + rb' book)\b',
 }
 # Placeholders and addresses that are meant to be public.
-ALLOW = [rb'noreply@anthropic\.com', rb'@users\.noreply\.github\.com', rb'noreply@github\.com', rb'@example\.',
+ALLOW = [rb'@\d+x\.(?:png|jpe?g|gif|webp|svg)', rb'noreply@anthropic\.com',rb'@users\.noreply\.github\.com', rb'noreply@github\.com', rb'@example\.',
          rb'change-me-once', rb'kit-test-only', rb'kit-dev-only', rb'kit-real-test', rb'practice-test-only',
          rb'dev-only-passphrase', rb'correct horse battery', rb"'123456789'"]
 # The web-address reader refuses private network ranges, so it and its test

@@ -160,6 +160,12 @@ async function monthSpend() {
   return rows[0];
 }
 
+// Everything spent on AI since a moment (a run with RUN_LIMIT_USD).
+async function spendSince(since) {
+  const { rows } = await db().query('select coalesce(sum(cost_usd),0)::float as usd from ai_calls where at >= $1', [since]);
+  return rows[0].usd;
+}
+
 async function approve(file, hash, by) {
   await db().query('insert into approvals (file, content_hash, approved_by) values ($1,$2,$3)', [file, hash, by]);
 }
@@ -181,4 +187,4 @@ async function spendByModel() {
 
 async function close() { if (pool) await pool.end(); pool = null; }
 
-module.exports = { db, ensureSchema, logCall, logRun, monthSpend, approve, approvalOf, spendByModel, close };
+module.exports = { db, ensureSchema, logCall, logRun, monthSpend, spendSince, approve, approvalOf, spendByModel, close };

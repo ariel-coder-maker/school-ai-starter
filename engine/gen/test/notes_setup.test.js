@@ -123,3 +123,38 @@ test('notes are compared with the lesson by number, whatever the column says', (
   assert.equal(find('notes', notes.replace('| 1 | Ferry photo | 4 |', '| 1 | Ferry photo | 4 min |'), NAME).pass, true, '"4 min" is 4');
   assert.match(find('notes', notes, NAME, { lesson: '# A lesson\n\nNo table.\n' }).why, /no Plan table/);
 });
+
+// ── From the real-model run ────────────────────────────────────────────────
+test('a material may name its 03_resources/ file without the folder', () => {
+  const NAME = 'Every material has a quantity, and comes from 03_resources/ or is marked ORDER';
+  const setup = read('setup.md').replace(/\| 03_resources\/materials\.md \|/g, '| materials.md |');
+  assert.equal(find('setup', setup, NAME).pass, true, find('setup', setup, NAME).why);
+  assert.equal(find('setup', setup.replace('| Toy cars | 6 | materials.md |', '| Toy cars | 6 | lab_store.md |'), NAME).pass, false, 'a file that is not there');
+});
+
+test('the AI review is told what kind of document it reads, and to leave out rules about other documents', async () => {
+  let sent = null;
+  const fake = async (req) => { sent = req; return { text: '[]', cost: 0, model: 'fake' }; };
+  await checks.review('notes', '# Notes\n', 'x/L03_notes.md', fake, { enabled: true });
+  assert.match(sent.system, /teacher notes/i, 'names the kind in words');
+  assert.match(sent.system, /never fail this document for something that belongs in another/i);
+  assert.match(sent.system, /rubric|worksheet/i, 'gives an example of another document');
+  for (const kind of Object.keys(checks.REVIEW_KINDS)) assert.ok(checks.REVIEW_KINDS[kind].length > 10, kind);
+  for (const kind of checks.KNOWN_KINDS.filter(k => !['framework', 'feedback'].includes(k))) assert.ok(checks.REVIEW_KINDS[kind], `a description for ${kind}`);
+});
+
+test("a rule the review finds not about this document is shown, never silently dropped or counted", async () => {
+  let sent = null;
+  const fake = async (req) => { sent = req; return { text: JSON.stringify([
+    { check: 'Every practical has safety notes', pass: null, why: 'about the set-up sheet' },
+    { check: 'No student names', pass: true, why: '' },
+  ]), cost: 0, model: 'fake' }; };
+  const r = await checks.review('lesson', '# Lesson\n', 'x/L03_lesson.md', fake, { enabled: true });
+  const na = r.find(c => /safety notes/.test(c.check));
+  assert.equal(na.na, true);
+  assert.equal(na.pass, true, 'not counted as a failure');
+  assert.match(sent.system, /"pass": null/);
+  assert.match(sent.system, /privacy|student names/i);
+  assert.match(sent.system, /always apply/i);
+  assert.match(step.reportMd('x/L03_lesson.md', { model: 'fake' }, r, 0), /\| n\/a \| Every practical has safety notes/);
+});

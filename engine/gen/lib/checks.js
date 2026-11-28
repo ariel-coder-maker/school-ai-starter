@@ -333,7 +333,9 @@ function setupChecks(md) {
     const from = String(kit.col(row, 'From') || '').replace(/`/g, '').trim();
     if (!String(kit.col(row, 'Quantity') || '').trim()) return `${item}: no quantity`;
     if (/^ORDER\b/i.test(from)) return null;
-    const file = (from.match(/^03_resources\/[^\s()]+/) || [])[0];
+    // "materials.md" is read as 03_resources/materials.md when that file exists.
+    const bare = (from.match(/^[\w.-]+\.md\b/) || [])[0];
+    const file = (from.match(/^03_resources\/[^\s()]+/) || [])[0] || (bare && kit.exists(`03_resources/${bare}`) ? `03_resources/${bare}` : null);
     if (!file) return `${item}: say which 03_resources/ file has it, or mark it ORDER`;
     return inResources(file, item) ? null : `${item}: not found in ${file}, so mark it ORDER`;
   };
@@ -442,17 +444,39 @@ function pageRefs(md) {
 const citations = (md) => pageRefs(md).filter(r => r.key).map(r => r.key);
 
 // One AI read against the school's own checks. Returns [] if review is off.
+// What each kind of document is, so the AI review applies only the rules about it.
+const REVIEW_KINDS = {
+  outline: 'a unit outline (big ideas, inquiry questions, what is assessed, standards); not its lessons, worksheets or rubric',
+  sequence: 'a unit\'s lesson sequence (one row per lesson); not the lessons themselves, their worksheets or slides',
+  assessment: 'a unit\'s summative assessment task; its rubric is a separate document, and so are any practical set-up lists',
+  rubric: 'a rubric for an approved assessment; not the assessment task itself',
+  lesson: 'one lesson plan; its worksheet, slides, teacher notes and set-up sheet are separate documents',
+  worksheet: 'the student worksheet for one lesson; not the lesson plan or the slides',
+  slides: 'the slide deck for one lesson; not the worksheet or the lesson plan',
+  notes: 'teacher notes for one lesson (what to prepare, say and watch for); the lesson plan, with its objective, is a separate document',
+  setup: 'the practical set-up sheet for a lab assistant (materials, stations, set-up, clean-up, safety); not the lesson plan',
+  order_list: 'a term\'s order list of materials to buy; not the lessons',
+};
+
 async function review(kind, md, target, callChain, cfg) {
   if (!cfg || !cfg.enabled) return [];
-  const system = 'You check one school document against the school\'s rules. Apply only the rules that fit this kind of document. '
+  const what = REVIEW_KINDS[kind] || `a ${kind}`;
+  const system = 'You check one school document against the school\'s rules. '
+    + `This document is ${what}. Many rules are about other documents in the set (a worksheet rule, a rubric rule, a set-up list, `
+    + 'another step\'s planner fields): never fail this document for something that belongs in another one. '
+    + 'For such a rule answer "pass": null and say in "why" which document it is about. '
+    + 'Rules about every document always apply: privacy and student names, sources and citations, spelling and the house style. '
     + 'Be strict and specific. Reply with JSON only, no other text: an array of objects '
-    + '{"check": "<the rule, shortened to under 12 words>", "pass": true or false, "why": "<one short sentence; quote the problem if it fails>"}.';
+    + '{"check": "<the rule, shortened to under 12 words>", "pass": true, false or null, "why": "<one short sentence; quote the problem if it fails>"}.';
   const user = `## The school's rules (05_checks/checks.md)\n\n${kit.checksText()}\n\n## The document (a ${kind})\n\n${md}`;
   try {
     const out = await callChain({ kind: 'review', target, system, user, maxTokens: cfg.max_tokens || 4000 });
     const json = (out.text.match(/\[[\s\S]*\]/) || [])[0];
     const list = JSON.parse(json).filter(x => x && typeof x.check === 'string')
-      .map(x => ({ check: x.check, pass: x.pass === true, why: String(x.why || ''), by: out.model }));
+      // null: the rule is about another document. Shown as n/a, never counted as a failure.
+      .map(x => (x.pass === null
+        ? { check: x.check, pass: true, na: true, why: `not about this document: ${String(x.why || '')}`, by: out.model }
+        : { check: x.check, pass: x.pass === true, why: String(x.why || ''), by: out.model }));
     list.cost = out.cost;
     return list;
   } catch (e) {
@@ -460,4 +484,4 @@ async function review(kind, md, target, callChain, cfg) {
   }
 }
 
-module.exports = { automatic, review, ibLeaks, citations, LESSON_KINDS, KINDS_OF_WORK, KNOWN_KINDS: Object.keys(AUTO) };
+module.exports = { automatic, review, ibLeaks, citations, LESSON_KINDS, KINDS_OF_WORK, KNOWN_KINDS: Object.keys(AUTO), REVIEW_KINDS };

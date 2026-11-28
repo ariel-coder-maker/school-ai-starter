@@ -17,6 +17,7 @@ improving a prompt here improves both.
 | `feedback.md` | `give feedback` | Draft feedback on one student's anonymized work, per criterion of the approved rubric: done well, level, one next step |
 | `library.md` | `add to the library`, `search the library <words>` | The classroom library: sources in `02_sources/`, searched, and quoted only with their file and page |
 | `export.md` | `export to planner` | An approved unit outline or lesson as exactly the fields the school's planner asks for (B6), to copy field by field |
+| `share_check.md` | `check before sharing` | What in the folder must never leave the school, and what is fine inside it but not outside; never shows what it found |
 | `order_list.md` | `make the order list` | What a term's approved lessons need that you don't have |
 
 ## Every prompt follows the same pattern

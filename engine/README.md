@@ -30,12 +30,14 @@ you through Docker, keys and the first run (`SETUP.md`, Step 3).
 | `gen/library.js`, `gen/lib/library.js` | The classroom library: sources in `02_sources/` read into passages with their page, searched by words (no key) and, optionally, by meaning |
 | `gen/school.js` | Reading and editing the school layer from the Admin page, keeping earlier versions |
 | `gen/test/` | Unit tests: `node --test test/*.test.js` |
+| `gen/share_check.js`, `gen/lib/share.js` | Check before sharing: a school's own folder, as it is now, for keys, student work, sources, backups and private details. Plain Node, so it also runs without the engine |
 | `test/publish_audit.py` | Scans every file and commit for keys, emails and school data before anything is published |
 | `gen/lib/` | Reading the kit folder, the database, the model chain, the checks |
 | `gen/practice/` | Worked examples, returned instead of AI answers when `ENGINE_PRACTICE=1` |
 | `workflows/` and `n8n_setup.sh` | One n8n workflow for every part (see below), and the command that imports and publishes them all |
 | `workflows/teacher_form.json` | An n8n form that makes a step through the engine, teacher notes and set-up sheets included |
-| `gen/check.js`, `gen/lib/checkfile.js` | The automatic checks on any one file, for the command, the teacher page (`POST /api/check`) and n8n |
+| `gen/check.js`, `gen/lib/checkfile.js` | The automatic checks on any one file, for the command, the API (`POST /api/check`) and n8n |
+| `test/real_run.sh` | Every part once with a real AI model, on the sample school, under a hard spending cap (`RUN_LIMIT_USD`, default US$0.50); results in `docs/REAL_RUN.md` |
 | `gen/export.js`, `gen/lib/planner.js`, `workflows/export_planner.json` | Export to planner: an approved unit outline or lesson as exactly the fields B6 lists, as text to copy or a CSV; from the command line, the file page or an n8n form |
 | `gen/feedback.js`, `gen/lib/feedback.js`, `gen/lib/student_work.js` | Feedback on student work: off until `00_school/student_work.md` allows it; drafted only by the providers the school lists; approved, exported and deleted after the retention period |
 | `workflows/feedback_one.json`, `workflows/feedback_batch.json` | n8n forms that draft feedback on one student's work, or on a folder of it |
