@@ -162,10 +162,10 @@ expect "this computer can't reach the internal port"  "^000$"                   
 
 echo "The n8n teacher form"
 E node approve.js $D/2_sequence.md --by "Test Teacher" >/dev/null 2>&1
-expect "n8n imports the teacher form"                "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/teacher_form.json
-expect "n8n publishes it"                            "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=MakeAStepForm01
-docker restart ${P}-n8n-1 >/dev/null
-for i in $(seq 1 60); do docker logs ${P}-n8n-1 2>&1 | grep -q 'Activated workflow "Make a step' && break; sleep 2; done
+SETUP_OUT=$(COMPOSE_PROJECT_NAME=$P bash "$T/engine/n8n_setup.sh" 2>&1)
+expect "one command sets up every n8n workflow"      "imported and published  Make a step" echo "$SETUP_OUT"
+expect "and none failed"                             "^0$"                          sh -c 'printf "%s\n" "$1" | grep -c "FAILED\|NOT published" || true' _ "$SETUP_OUT"
+expect "the admin's workflows wait in the n8n editor" "imported \(run it from the n8n editor\)  School setup" echo "$SETUP_OUT"
 for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5690/form/make-a-step | grep -q 200 && break; sleep 2; done
 expect "the form page loads"                         "What to make"                 curl -s http://127.0.0.1:5690/form/make-a-step
 R=$(curl -s -X POST http://127.0.0.1:5690/form/make-a-step -F 'field-0=Order list for a term' -F 'field-4=1' -F 'field-7=Test Teacher')
@@ -182,14 +182,6 @@ formpost() { local f=$1; shift; local r=""; for i in $(seq 1 30); do r=$(curl -s
 resultpage() { local p=""; for i in $(seq 1 60); do p=$(curl -s --max-time 30 "${1/localhost/127.0.0.1}"); echo "$p" | grep -q '<h2>' && break; sleep 2; done; echo "$p"; }
 
 echo "The n8n library and export forms"
-expect "n8n imports the add-to-library form"         "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/library_add.json
-expect "n8n imports the search form"                 "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/library_search.json
-expect "n8n publishes the add form"                  "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=LibraryAddForm01
-expect "n8n publishes the search form"               "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=LibrarySearchForm01
-expect "n8n imports the export form"                 "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/export_planner.json
-expect "n8n publishes the export form"               "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=ExportPlannerForm01
-docker restart ${P}-n8n-1 >/dev/null
-for i in $(seq 1 60); do docker logs ${P}-n8n-1 2>&1 | grep -q 'Activated workflow "Search the classroom library' && break; sleep 2; done
 for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5690/form/add-to-library | grep -q 200 && break; sleep 2; done
 NOTES_FILE="$KIT/engine/gen/test/fixtures/sample_notes.docx"
 command -v cygpath >/dev/null 2>&1 && NOTES_FILE=$(cygpath -m "$NOTES_FILE")
@@ -236,12 +228,6 @@ expect "a teacher approves one piece"                "Approved"                 
 expect "export holds only the approved piece"        "1 approved piece"             E node feedback.js export $U
 expect "the export has its rows"                     "^7B-02,"                      E node feedback.js export $U
 expect "and leaves no copy in 07_student_work"       "^none$"                       sh -c "ls '$T/07_student_work/science/grade_7_t1_forces/' | grep -q export && echo kept || echo none"
-expect "n8n imports the one-student form"            "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/feedback_one.json
-expect "n8n imports the folder form"                 "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/feedback_batch.json
-expect "n8n publishes the one-student form"          "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=FeedbackOneForm01
-expect "n8n publishes the folder form"               "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=FeedbackBatchForm01
-docker restart ${P}-n8n-1 >/dev/null
-for i in $(seq 1 60); do docker logs ${P}-n8n-1 2>&1 | grep -q 'Activated workflow "Student feedback (a folder)' && break; sleep 2; done
 for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5690/form/student-feedback | grep -q 200 && break; sleep 2; done
 WAIT=$(formpost student-feedback -F 'field-0=science' -F 'field-1=grade_7_t1_forces' -F 'field-2=7B-09' \
   -F 'field-3=The forces on the cart are balanced, so its speed stays the same.' -F 'field-4=Form Teacher')
@@ -273,9 +259,6 @@ expect "a teacher can't see health"                  "^403$"                    
 CMD=$(E node admin.js health --json 2>&1)
 API=$(curl -s -b "$J1" $TP/api/admin/health)
 expect "the command and the Admin page give the same health" "^same$"               python3 -c 'import json,sys; s=lambda h: (h["models"], h["embeddings"], h["feedback"]["enabled"], h["feedback"]["retentionDays"]); print("same" if s(json.loads(sys.argv[1])) == s(json.loads(sys.argv[2])) else "different")' "$CMD" "$API"
-for wf in weekly_report nightly_backup clear_student_work; do
-  expect "n8n imports $wf"                           "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/$wf.json
-done
 BEFORE=$(E ls /backups | wc -l)
 docker exec -e N8N_RUNNERS_BROKER_PORT=5681 ${P}-n8n-1 n8n execute --id=NightlyBackup01 >/dev/null 2>&1
 AFTER=$(E ls /backups | wc -l)
@@ -296,6 +279,95 @@ mkdir -p "$T/02_sources"; cp "$KIT/engine/gen/test/fixtures/sample_guide.pdf" "$
 expect "the loader drafts an UNVERIFIED framework"     "framework.md \(UNVERIFIED\)"    E node curriculum.js load --subject chemistry --from 02_sources/sample_guide.pdf
 expect "the framework file says UNVERIFIED"            "UNVERIFIED"                     cat "$T/01_curriculum/chemistry/framework.md"
 expect "the IB pack is refused for a general school"   "only for an IB MYP school"      E node curriculum.js pack --subject sciences --group sciences
+
+echo "Parity: the command and n8n give the same result"
+# Practice mode returns the same worked example every time, so a part run through
+# the command and through its n8n workflow must give the same content. Each pair
+# below is made separately; the engine's header line (which holds the time) aside.
+body() { sed '/^<!-- engine:/d' "$1"; }
+OL="$T/06_outputs/order_lists/term1.md"
+rm -f "$OL"
+expect "the command makes the order list"            "Made .*term1"                 E node step.js order_list --term 1
+body "$OL" > "$T/ol_cmd.md"
+expect "and it isn't empty"                          "^yes$"                        sh -c "[ -s '$T/ol_cmd.md' ] && echo yes || echo no"
+rm -f "$OL"
+resultpage "$(formpost order-list -F 'field-0=1' -F 'field-1=Parity Teacher')" >/dev/null
+expect "Order list: the form makes what the command makes" "^same$"                 sh -c "body() { sed '/^<!-- engine:/d' \"\$1\"; }; [ -s '$OL' ] && body '$OL' | cmp -s - '$T/ol_cmd.md' && echo same || echo different"
+rm -f "$OL"
+resultpage "$(formpost make-a-step -F 'field-0=Order list for a term' -F 'field-4=1' -F 'field-7=Parity Teacher')" >/dev/null
+expect "Make a step: the teacher form makes the same"   "^same$"                    sh -c "body() { sed '/^<!-- engine:/d' \"\$1\"; }; [ -s '$OL' ] && body '$OL' | cmp -s - '$T/ol_cmd.md' && echo same || echo different"
+
+CMD=$(E node library.js search ferry --subject science --json 2>&1)
+PAGE=$(resultpage "$(formpost search-library -F 'field-0=ferry' -F 'field-1=science')")
+expect "Library search: the form shows the command's passages" "^same [1-9]"        python3 -c '
+import json, re, sys, html
+cmd = [r["path"].replace("02_sources/", "") + " · " + r["label"] for r in json.loads(sys.argv[1])["results"]]
+page = [html.unescape(b) for b in re.findall(r"<p><b>(.*?)</b><br>", sys.argv[2])]
+print(("same %d" % len(cmd)) if cmd == page and cmd else "different %r %r" % (cmd, page))' "$CMD" "$PAGE"
+
+CMD=$(E node check.js $D/1_outline.md 2>&1)
+PAGE=$(resultpage "$(formpost check-a-file -F "field-0=$D/1_outline.md" -F 'field-1=Parity Teacher')")
+expect "Check a file: the form gives the command's checks" "^same [1-9]"            python3 -c '
+import re, sys, html
+cmd = [re.sub(r"^(pass|FAIL)\s+", r"\1 ", l.strip()) for l in sys.argv[1].splitlines() if re.match(r"\s+(pass|FAIL)\s", l)]
+page = [re.sub(r"^(?:<b>)?(pass|FAIL)(?:</b>)? · ", r"\1 ", html.unescape(li)) for li in re.findall(r"<li>(.*?)</li>", sys.argv[2])]
+print(("same %d" % len(cmd)) if cmd == page and cmd else "different %r %r" % (cmd, page))' "$CMD" "$PAGE"
+
+CMD=$(E node export.js $D/1_outline.md --csv 2>&1)
+PAGE=$(resultpage "$(formpost export-to-planner -F 'field-0=science' -F 'field-1=grade_7_t1_forces' -F 'field-3=Parity Teacher')")
+expect "Export: the form gives the command's fields and text" "^same [1-9]"          python3 -c '
+import csv, io, re, sys, html
+rows = list(csv.reader(io.StringIO(sys.argv[1])))[1:]
+cmd = [(f, v[1:] if v[:1] == "\x27" and v[1:2] in "=+-@\t\r" else v) for f, v in rows]
+page = [(html.unescape(f), html.unescape(v)) for f, v in re.findall(r"<h3>(.*?)</h3><pre[^>]*>(.*?)</pre>", sys.argv[2], re.S)]
+print(("same %d" % len(cmd)) if cmd == page and cmd else "different %r %r" % (cmd[:2], page[:2]))' "$CMD" "$PAGE"
+
+# The admin's workflows run from the n8n editor; here, with n8n execute.
+NX() { docker exec -e N8N_RUNNERS_BROKER_PORT=5681 ${P}-n8n-1 n8n execute --id="$1" 2>&1; }
+# First as shipped: School setup's defaults only show what is filled in, and change nothing.
+HOUSE_SUM=$(md5sum < "$T/00_school/house_style.md")
+expect "School setup as shipped only shows the school layer" "house_style.md: filled in" NX SchoolSetup01
+expect "and changes nothing"                         "^unchanged$"                  sh -c "[ \"\$(md5sum < '$T/00_school/house_style.md')\" = '$HOUSE_SUM' ] && echo unchanged || echo changed"
+# Then the test's own copy of each is filled in, and the one command runs again,
+# which also proves a second run is safe.
+python3 - "$T/engine/workflows" <<'PY'
+import json, sys, os
+d = sys.argv[1]
+def fill(name, values):
+    p = os.path.join(d, name)
+    w = json.load(open(p, encoding='utf-8'))
+    node = next(n for n in w['nodes'] if n['name'] == 'Fill these in')
+    for a in node['parameters']['assignments']['assignments']:
+        if a['name'] in values: a['value'] = values[a['name']]
+    json.dump(w, open(p, 'w', encoding='utf-8'), indent=2)
+fill('school_setup.json', {'School file': 'house_style.md', 'New text': '# House style\n\nWritten from the n8n editor, for the parity test.\n'})
+fill('load_curriculum.json', {'Subject': 'physics', 'From': '02_sources/sample_guide.pdf'})
+PY
+SETUP_OUT=$(COMPOSE_PROJECT_NAME=$P bash "$T/engine/n8n_setup.sh" 2>&1)
+expect "the one command runs again safely"           "^Done\."                      sh -c 'printf "%s\n" "$1" | tail -1' _ "$SETUP_OUT"
+expect "and doesn't make a second copy of any workflow" "^same$"                    sh -c "[ \$(docker exec ${P}-n8n-1 n8n list:workflow 2>/dev/null | grep -c '|') -eq \$(ls '$T/engine/workflows/'*.json | wc -l) ] && echo same || echo different"
+for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5690/form/check-a-file | grep -q 200 && break; sleep 2; done
+LINK=$(NX InviteTeacher01 | grep -oE '#/join/[A-Za-z0-9_-]+' | head -1 | sed 's|#/join/||')
+CLI_LINK=$(E node users.js invite teacher | grep -oE '#/join/[A-Za-z0-9_-]+' | sed 's|#/join/||')
+expect "Invite: the n8n link is a teacher invite"     '"role":"teacher"'             curl -s $TP/api/invite/$LINK
+expect "like the command's"                          '"role":"teacher"'             curl -s $TP/api/invite/$CLI_LINK
+HOUSE_BEFORE=$(cat "$T/00_school/house_style.md")
+VERSIONS_BEFORE=$(ls "$T/00_school/.versions" 2>/dev/null | wc -l)
+expect "School setup: n8n saves the school file"     "Saved 00_school/house_style.md" NX SchoolSetup01
+expect "the teacher page reads what n8n saved"       "^same$"                       python3 -c '
+import json, sys
+f = next(x for x in json.loads(sys.argv[1]) if x["name"] == "house_style.md")
+print("same" if f["text"] == "# House style\n\nWritten from the n8n editor, for the parity test.\n" else "different")' "$(curl -s -b "$J1" $TP/api/school)"
+expect "and the earlier version is kept"             "^more$"                       sh -c "[ \$(ls '$T/00_school/.versions' | wc -l) -gt $VERSIONS_BEFORE ] && echo more || echo same"
+printf '%s\n' "$HOUSE_BEFORE" > "$T/00_school/house_style.md"
+expect "Load a curriculum: n8n writes an UNVERIFIED framework" "Wrote 01_curriculum/physics/framework.md \(UNVERIFIED\)" NX LoadCurriculum01
+expect "the same framework the command wrote"        "^same$"                       python3 -c '
+import sys, re
+def norm(p, subject):
+    t = open(p, encoding="utf-8").read().replace(subject, "SUBJECT")
+    return [l for l in t.splitlines() if not l.startswith("<!--")]
+a, b = norm(sys.argv[1], "chemistry"), norm(sys.argv[2], "physics")
+print("same" if a == b and any("UNVERIFIED" in l for l in a) else "different")' "$T/01_curriculum/chemistry/framework.md" "$T/01_curriculum/physics/framework.md"
 
 echo "The same kit as an IB MYP school"
 # Merge over the general school's files (the templates in 00_school/ stay).

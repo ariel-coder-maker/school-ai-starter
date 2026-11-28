@@ -133,6 +133,18 @@ only those, and must cite each one by file and page, like
 `[science/reader.pdf, p. 2]`, so you can check it. A check fails any citation
 the library didn't give it. With nothing found, the AI quotes no source.
 
+## Three ways to run every part
+
+Every part (setting up the school, units, lessons, materials, the library,
+feedback, checks, health, the planner export) runs the same way from three
+places: a command, the teacher page, and an n8n workflow. The logic lives
+once, in the engine; the teacher page and n8n only ask it. In practice mode
+the three give identical results, and the practice test proves it. With a real
+AI model, the prompt, the checks and the format are the same, though the
+wording differs from run to run. At Level 1 (an AI tool with no engine) the
+tool follows the same prompts and checks, so the result has the same shape but
+is never word for word the same.
+
 ## Level 2: the engine
 
 Level 1 is the folder and your AI tool, and the AI follows the prompts and

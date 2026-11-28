@@ -123,11 +123,14 @@ run it.
    and materials, read each one's checks, approve it in their own name and
    download the Word or PowerPoint file. A lost link? This makes another:
    `docker compose -f engine/docker-compose.yml exec engine node users.js invite teacher`
-9. **The n8n form (optional):** to make steps from an n8n form as well, run
-   `docker compose -f engine/docker-compose.yml exec n8n n8n import:workflow --input=/workflows/teacher_form.json`
-   and `docker compose -f engine/docker-compose.yml exec n8n n8n publish:workflow --id=MakeAStepForm01`,
-   then `docker compose -f engine/docker-compose.yml restart n8n`. The form is at
-   http://localhost:5678/form/make-a-step.
+9. **n8n (optional):** every part also has an n8n workflow. One command
+   imports them all, publishes the forms and the scheduled jobs, and restarts
+   n8n: `bash engine/n8n_setup.sh` (from the kit folder). The forms are at
+   http://localhost:5678/form/make-a-step, `order-list`, `check-a-file`,
+   `search-library`, `export-to-planner` and the others. The admin's three
+   (school setup, invite a teacher, load a curriculum) are run from inside the
+   n8n editor, which has its own sign-in, never as a public form. Run the
+   command again after updating the kit.
 
 **No key yet?** Put `ENGINE_PRACTICE=1` in `engine/.env` and restart the
 engine. Every step then returns a worked example instead of calling an AI,

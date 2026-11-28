@@ -152,7 +152,9 @@ test('classes are per teacher', async () => {
 test('the internal port answers n8n without a session, and only its own routes', async () => {
   assert.equal((await call(internal, 'GET', '/api/status')).status, 200);
   assert.equal((await call(internal, 'GET', '/api/users')).status, 404);
-  assert.equal((await call(internal, 'PUT', '/api/school/calendar.md', { body: { text: 'x' } })).status, 404);
+  // Marking a framework checked needs a named person: never through n8n.
+  assert.equal((await call(internal, 'POST', '/api/curriculum/science/verify', { body: {} })).status, 404);
+  assert.equal((await call(internal, 'POST', '/api/users/1/disable', { body: {} })).status, 404);
   const noBy = await call(internal, 'POST', '/api/approve', { body: { file: '01_curriculum/x/1_outline.md' } });
   assert.equal(noBy.status, 409);
   assert.match(noBy.json.error, /who is approving/);
@@ -490,6 +492,48 @@ test('export never opens student work', async () => {
   assert.equal((await call(internal, 'GET', `/api/export?path=${encodeURIComponent('07_student_work/science/u/7B-41/work.md')}`)).status, 403);
 });
 
+// ── What n8n needs ──────────────────────────────────────────────────────────
+test('a teacher checks a file through the API', async () => {
+  const kit = require('../lib/kit.js');
+  const rel = `06_outputs/t/science_${RUN}c/L03_lesson.md`;
+  kit.write(rel, fs.readFileSync(path.join(__dirname, '..', 'practice', 'lesson.md'), 'utf8'));
+  const t = await join('teacher');
+  const r = await call(pub, 'POST', '/api/check', { cookie: t.cookie, body: { file: rel } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.kind, 'lesson');
+  assert.ok(r.json.checks.some(c => c.check === 'The objective is observable' && c.pass));
+  const viaN8n = await call(internal, 'POST', '/api/check', { body: { file: rel } });
+  assert.deepEqual(viaN8n.json.checks, r.json.checks, 'n8n gets the same checks');
+});
+
+test('checking a file follows the same rules as opening it', async () => {
+  const work = '07_student_work/science/u/7B-41/feedback.md';
+  assert.equal((await call(internal, 'POST', '/api/check', { body: { file: work } })).status, 403);
+  const t = await join('teacher');
+  assert.equal((await call(pub, 'POST', '/api/check', { cookie: t.cookie, body: { file: work } })).status, 403);
+  assert.equal((await call(pub, 'POST', '/api/check', { cookie: t.cookie, body: { file: '../../etc/passwd' } })).status, 409);
+});
+
+test("n8n can do the admin's school work; a teacher still can't", async () => {
+  const t = await join('teacher');
+  assert.equal((await call(pub, 'POST', '/api/invites', { cookie: t.cookie, body: { role: 'teacher' } })).status, 403);
+  assert.equal((await call(pub, 'PUT', '/api/school/house_style.md', { cookie: t.cookie, body: { text: '# x\n' } })).status, 403);
+  const inv = await call(internal, 'POST', '/api/invites', { body: { role: 'teacher' } });
+  assert.equal(inv.status, 200, inv.text);
+  assert.match(inv.json.link, /^http:\/\/localhost:\d+\/#\/join\/[A-Za-z0-9_-]+$/);
+  const token = inv.json.link.split('/join/')[1];
+  assert.equal((await call(pub, 'GET', `/api/invite/${token}`)).json.role, 'teacher');
+  assert.equal((await call(internal, 'POST', '/api/invites', { body: { role: 'owner' } })).status, 409);
+  const text = `# House style\n\nWritten by n8n ${RUN}.\n`;
+  const saved = await call(internal, 'PUT', '/api/school/house_style.md', { body: { text } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.json.by, 'n8n');
+  const list = await call(internal, 'GET', '/api/school');
+  assert.equal(list.json.find(f => f.name === 'house_style.md').text, text);
+  const hash = require('crypto').createHash('sha256').update(token).digest('hex');
+  await DB.db().query('delete from invites where token_hash = $1', [hash]);
+});
+
 // ── People ──────────────────────────────────────────────────────────────────
 test('only the admin manages people', async () => {
   const t = await join('teacher');
@@ -547,4 +591,14 @@ test('n8n can make the report and the backup, not restore', async () => {
   const admin = await join('admin');
   assert.equal((await call(pub, 'POST', '/api/admin/restore', { cookie: admin.cookie, body: { file: b.json.file } })).status, 404);
   assert.ok((await call(pub, 'GET', '/api/admin/backups', { cookie: admin.cookie })).json.some(x => x.file === b.json.file));
+});
+
+// ── From the Phase 7 review: n8n is not a second admin ─────────────────────
+test("n8n can't make an admin or decide who sees student work", async () => {
+  const admin = await call(internal, 'POST', '/api/invites', { body: { role: 'admin' } });
+  assert.equal(admin.status, 409);
+  assert.match(admin.json.error, /teacher page/);
+  const sw = await call(internal, 'PUT', '/api/school/student_work.md', { body: { text: '# x\n' } });
+  assert.equal(sw.status, 409);
+  assert.match(sw.json.error, /student work/i);
 });

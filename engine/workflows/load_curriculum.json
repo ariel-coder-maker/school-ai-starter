@@ -1,0 +1,66 @@
+{
+  "name": "Load a curriculum (run from the editor)",
+  "id": "LoadCurriculum01",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "loadcurriculum01-0001-4000-8000-000000000001",
+      "name": "Run it",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "notes": "An admin's job, so it runs from the n8n editor (behind n8n's own sign-in), never as a public form. Or: n8n execute --id=LoadCurriculum01",
+      "parameters": {}
+    },
+    {
+      "id": "loadcurriculum01-0001-4000-8000-000000000002",
+      "name": "Fill these in",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "notes": "Subject: as named in 01_curriculum/. From: the official document in 02_sources/ (PDF, Word or text), or a web address.",
+      "parameters": {
+        "assignments": { "assignments": [
+          { "id": "loadcurriculum01-subject", "name": "Subject", "value": "science", "type": "string" },
+          { "id": "loadcurriculum01-from", "name": "From", "value": "02_sources/our_framework.md", "type": "string" }
+        ] },
+        "options": {}
+      }
+    },
+    {
+      "id": "loadcurriculum01-0001-4000-8000-000000000003",
+      "name": "Ask the engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [440, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://engine:3001/api/curriculum/load",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ subject: $json['Subject'], from: $json['From'] }) }}",
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 600000 }
+      }
+    },
+    {
+      "id": "loadcurriculum01-0001-4000-8000-000000000004",
+      "name": "Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 0],
+      "parameters": {
+        "assignments": { "assignments": [
+          { "id": "loadcurriculum01-result", "name": "Result", "type": "string",
+            "value": "={{ $json.error ? 'Not loaded: ' + $json.error : 'Wrote ' + $json.file + ' (UNVERIFIED). ' + ($json.failed ? $json.failed + ' check(s) failed. ' : '') + 'Nothing assessed is made until a person reads it line by line and marks it checked on the teacher page (Admin, Curriculum).' }}" }
+        ] },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Run it": { "main": [[{ "node": "Fill these in", "type": "main", "index": 0 }]] },
+    "Fill these in": { "main": [[{ "node": "Ask the engine", "type": "main", "index": 0 }]] },
+    "Ask the engine": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] }
+  }
+}

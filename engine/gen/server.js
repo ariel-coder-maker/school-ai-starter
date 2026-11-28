@@ -28,6 +28,7 @@ const backup = require('./lib/backup.js');
 const feedback = require('./lib/feedback.js');
 const { stateOf } = require('./lib/state.js');
 const planner = require('./lib/planner.js');
+const { checkFile } = require('./lib/checkfile.js');
 const studentWork = require('./lib/student_work.js');
 
 const NOT_YOURS = "That student work isn't yours: only the teacher who submitted it, or the admin, can open it.";
@@ -114,12 +115,23 @@ const ROUTES = [
     return { body: { ok: true } };
   } },
 
-  { method: 'GET', path: '/api/school', handler: () => ({ body: listSchoolFiles() }) },
-  { method: 'PUT', path: /^\/api\/school\/([^/]+)$/, admin: true, handler: ({ user, params, body }) =>
-    ({ body: saveSchoolFile(decodeURIComponent(params[0]), body.text, user.name) }) },
-  { method: 'POST', path: '/api/invites', admin: true, handler: async ({ req, user, body }) => {
-    const { token } = await auth.createInvite({ role: body.role || 'teacher', createdBy: user.id });
-    return { body: { link: joinLinkFor(req, token) } };
+  // The school layer and invites are the admin's. n8n (any workflow, so anyone
+  // with an n8n account) may do the everyday part from its editor: invite a
+  // teacher, edit a school file. Making another admin, and deciding who may see
+  // student work, stay with a signed-in admin on the teacher page.
+  { method: 'GET', path: '/api/school', internal: true, handler: () => ({ body: listSchoolFiles() }) },
+  { method: 'PUT', path: /^\/api\/school\/([^/]+)$/, admin: true, internal: true, handler: ({ user, params, body }) => {
+    const name = decodeURIComponent(params[0]);
+    if (!user && name === 'student_work.md') {
+      throw new Refused('Who may see student work is decided by a signed-in admin on the teacher page, never through n8n.');
+    }
+    return { body: saveSchoolFile(name, body.text, user ? user.name : 'n8n') };
+  } },
+  { method: 'POST', path: '/api/invites', admin: true, internal: true, handler: async ({ req, user, body }) => {
+    if (!user && body.role === 'admin') throw new Refused('A new admin is invited by a signed-in admin on the teacher page, or with users.js, never through n8n.');
+    const { token } = await auth.createInvite({ role: body.role || 'teacher', createdBy: user ? user.id : null });
+    // n8n reaches the engine by its Docker name, so its link uses the teacher page's address.
+    return { body: { link: user ? joinLinkFor(req, token) : `http://localhost:${process.env.ENGINE_PORT_HOST || 3000}/#/join/${token}` } };
   } },
   { method: 'GET', path: '/api/users', admin: true, handler: async () => ({ body: await auth.listUsers() }) },
   { method: 'POST', path: /^\/api\/users\/(\d+)\/disable$/, admin: true, handler: async ({ user, params, body }) => {
@@ -150,9 +162,9 @@ const ROUTES = [
   } },
 
   { method: 'GET', path: '/api/curriculum', handler: () => ({ body: curriculum.overview() }) },
-  { method: 'POST', path: '/api/curriculum/pack', admin: true, handler: async ({ body }) =>
+  { method: 'POST', path: '/api/curriculum/pack', admin: true, internal: true, handler: async ({ body }) =>
     ({ body: await oneAtATime(() => curriculum.pack({ subject: body.subject, group: body.group })) }) },
-  { method: 'POST', path: '/api/curriculum/load', admin: true, handler: async ({ body }) => {
+  { method: 'POST', path: '/api/curriculum/load', admin: true, internal: true, handler: async ({ body }) => {
     const r = await oneAtATime(() => curriculum.load({ subject: body.subject, from: body.from }));
     return { body: { file: r.file, model: r.model, cost: r.cost, failed: r.failed, checks: r.checks } };
   } },
@@ -242,6 +254,14 @@ const ROUTES = [
     return text == null ? { status: 404, body: { error: 'not found' } }
       : { body: { file: rel, text, checks: kit.read(rel.replace(/\.md$/, '.checks.md')), state: await stateOf(rel),
         lesson: lessonOf(rel, text), exportable: /(^01_curriculum\/.*\/1_outline|^06_outputs\/.*_lesson)\.md$/.test(rel) } };
+  } },
+  // The automatic checks on one file, as check.js gives them. Student work
+  // only for its own teacher, never for n8n.
+  { method: 'POST', path: '/api/check', internal: true, handler: ({ user, body, internal }) => {
+    let rel;
+    try { rel = kit.safeRel(body.file); } catch (e) { throw new Refused(e.message); }
+    if (!feedback.mayOpen(rel, user, internal)) return { status: 403, body: { error: NOT_YOURS } };
+    return { body: checkFile(rel, { kind: body.kind || undefined, subject: body.subject || undefined }) };
   } },
   // An approved unit or lesson as the school's planner fields. Signed in, or
   // n8n's form; never student work. Give the path, or the subject, unit (and

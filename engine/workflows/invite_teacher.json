@@ -1,0 +1,66 @@
+{
+  "name": "Invite a teacher (run from the editor)",
+  "id": "InviteTeacher01",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "inviteteacher01-0001-4000-8000-000000000001",
+      "name": "Run it",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0],
+      "notes": "An admin's job, so it runs from the n8n editor (behind n8n's own sign-in), never as a public form. Or: n8n execute --id=InviteTeacher01",
+      "parameters": {}
+    },
+    {
+      "id": "inviteteacher01-0001-4000-8000-000000000002",
+      "name": "Fill these in",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [220, 0],
+      "notes": "Role: teacher. (Another admin is invited by a signed-in admin on the teacher page, never through n8n.)",
+      "parameters": {
+        "assignments": { "assignments": [
+          { "id": "inviteteacher01-role", "name": "Role", "value": "teacher", "type": "string" }
+        ] },
+        "options": {}
+      }
+    },
+    {
+      "id": "inviteteacher01-0001-4000-8000-000000000003",
+      "name": "Ask the engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [440, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://engine:3001/api/invites",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ role: $json['Role'] }) }}",
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 60000 }
+      }
+    },
+    {
+      "id": "inviteteacher01-0001-4000-8000-000000000004",
+      "name": "Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [660, 0],
+      "parameters": {
+        "assignments": { "assignments": [
+          { "id": "inviteteacher01-result", "name": "Result", "type": "string",
+            "value": "={{ $json.error ? 'Not made: ' + $json.error : 'Send this link to the new ' + $('Fill these in').item.json['Role'] + '. It works once, for 7 days: ' + $json.link }}" },
+          { "id": "inviteteacher01-link", "name": "Link", "type": "string", "value": "={{ $json.link || '' }}" }
+        ] },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Run it": { "main": [[{ "node": "Fill these in", "type": "main", "index": 0 }]] },
+    "Fill these in": { "main": [[{ "node": "Ask the engine", "type": "main", "index": 0 }]] },
+    "Ask the engine": { "main": [[{ "node": "Result", "type": "main", "index": 0 }]] }
+  }
+}

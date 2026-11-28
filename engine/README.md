@@ -33,7 +33,9 @@ you through Docker, keys and the first run (`SETUP.md`, Step 3).
 | `test/publish_audit.py` | Scans every file and commit for keys, emails and school data before anything is published |
 | `gen/lib/` | Reading the kit folder, the database, the model chain, the checks |
 | `gen/practice/` | Worked examples, returned instead of AI answers when `ENGINE_PRACTICE=1` |
+| `workflows/` and `n8n_setup.sh` | One n8n workflow for every part (see below), and the command that imports and publishes them all |
 | `workflows/teacher_form.json` | An n8n form that makes a step through the engine, teacher notes and set-up sheets included |
+| `gen/check.js`, `gen/lib/checkfile.js` | The automatic checks on any one file, for the command, the teacher page (`POST /api/check`) and n8n |
 | `gen/export.js`, `gen/lib/planner.js`, `workflows/export_planner.json` | Export to planner: an approved unit outline or lesson as exactly the fields B6 lists, as text to copy or a CSV; from the command line, the file page or an n8n form |
 | `gen/feedback.js`, `gen/lib/feedback.js`, `gen/lib/student_work.js` | Feedback on student work: off until `00_school/student_work.md` allows it; drafted only by the providers the school lists; approved, exported and deleted after the retention period |
 | `workflows/feedback_one.json`, `workflows/feedback_batch.json` | n8n forms that draft feedback on one student's work, or on a folder of it |
@@ -50,9 +52,8 @@ own internal port. After updating the kit folder:
 1. Restart: `docker compose -f engine/docker-compose.yml up -d`
 2. Make the admin account: `docker compose -f engine/docker-compose.yml exec engine node first_run.js`
    prints a one-use link. The engine also says this at start-up until an admin exists.
-3. If you imported the n8n form before, import it again so it uses the new
-   address: `docker compose -f engine/docker-compose.yml exec n8n n8n import:workflow --input=/workflows/teacher_form.json`,
-   then `docker compose -f engine/docker-compose.yml restart n8n`.
+3. If you use n8n, set up its workflows again so they use the new address:
+   `bash engine/n8n_setup.sh`.
 
 Your units, lessons and approvals are kept.
 
@@ -108,16 +109,42 @@ docker compose -f engine/docker-compose.yml exec engine node step.js notes --sub
 docker compose -f engine/docker-compose.yml exec engine node export.js 06_outputs/shared/science_grade_7_t1_forces/L03_lesson.md --csv
 ```
 
-The three scheduled jobs are n8n workflows: import each one like the forms,
-then publish it (`n8n publish:workflow --id=WeeklyReport01`, `NightlyBackup01`,
-`ClearStudentWork01`) and restart n8n.
+## n8n: one workflow for every part
 
-To use the two library forms in n8n, import them like the teacher form
-(`n8n import:workflow --input=/workflows/library_add.json`, then
-`library_search.json`), publish them, and restart n8n. The export form,
-`export_planner.json` (`ExportPlannerForm01`), is imported the same way.
+```bash
+bash engine/n8n_setup.sh
+```
 
-Most people never need these: the teacher page does the same.
+imports every workflow in `engine/workflows/`, publishes the forms and the three
+scheduled jobs, and restarts n8n. Run it again after an update; each workflow
+is imported over its old copy. Each workflow hands the work to the engine's
+internal port: no workflow holds logic (no Code node) or a key.
+
+| Part | Workflow | How it starts |
+|---|---|---|
+| School setup | `school_setup.json` | n8n editor: see which school files are filled in, or replace one |
+| Teacher onboarding | `invite_teacher.json` | n8n editor: a one-use join link |
+| Units, lessons, materials | `teacher_form.json` | form `make-a-step` |
+| Order list | `order_list.json` | form `order-list` |
+| Classroom library | `library_add.json`, `library_search.json` | forms `add-to-library`, `search-library` |
+| Student feedback | `feedback_one.json`, `feedback_batch.json` | forms (keep no copy of the work in n8n) |
+| Checks | `check_file.json` | form `check-a-file` |
+| Admin and health | `weekly_report.json`, `nightly_backup.json`, `clear_student_work.json` | schedules (or "Run now") |
+| Planner export | `export_planner.json` | form `export-to-planner` |
+| Curriculum loader | `load_curriculum.json` | n8n editor: writes an UNVERIFIED framework |
+
+The admin's three run from the n8n editor, behind n8n's own sign-in, because
+anyone who can reach n8n can fill in a form. **Anyone with an n8n account can
+build a workflow that does what these do** (invite a teacher, change a school
+file, load a framework), so give n8n accounts only to people you would make
+school admins. Three things never go through n8n, whoever asks: inviting
+another admin, deciding who may see student work (`student_work.md`), and
+marking a framework checked. A signed-in admin does those on the teacher page.
+
+Running `n8n_setup.sh` again puts every workflow back as shipped: changes made
+inside n8n (a schedule's time, values typed into "Fill these in") are undone.
+
+Most people never need n8n: the teacher page does the same.
 
 ## The rules it enforces
 

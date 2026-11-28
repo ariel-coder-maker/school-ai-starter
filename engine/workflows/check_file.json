@@ -1,0 +1,59 @@
+{
+  "name": "Check a file",
+  "id": "CheckFileForm01",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "checkfileform01-0001-4000-8000-000000000001",
+      "name": "Check form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [0, 0],
+      "webhookId": "check-a-file",
+      "parameters": {
+        "formTitle": "Check a file",
+        "formDescription": "Runs the automatic checks on one file in the kit folder: one the engine made, one you edited by hand, or one you copied in. It changes nothing.",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "File", "placeholder": "e.g. 06_outputs/your_name/science_grade_7_t1_forces/L03_lesson.md", "requiredField": true },
+            { "fieldLabel": "Your name", "requiredField": true }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "checkfileform01-0001-4000-8000-000000000002",
+      "name": "Ask the engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [260, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://engine:3001/api/check",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ file: $json['File'] }) }}",
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 60000 }
+      }
+    },
+    {
+      "id": "checkfileform01-0001-4000-8000-000000000003",
+      "name": "Show the checks",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [520, 0],
+      "webhookId": "check-a-file-result",
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ (() => { const e = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); if ($json.error) return '<h2>Not checked</h2><p>' + e($json.error) + '</p>'; return '<h2>Checks · ' + e($json.file) + '</h2><p>' + ($json.failed ? e($json.failed) + ' check(s) failed.' : 'Every automatic check passed.') + '</p><ul>' + ($json.checks || []).map(c => '<li>' + (c.pass ? 'pass' : '<b>FAIL</b>') + ' · ' + e(c.check) + (c.pass ? '' : ': ' + e(c.why)) + '</li>').join('') + '</ul>'; })() }}"
+      }
+    }
+  ],
+  "connections": {
+    "Check form": { "main": [[{ "node": "Ask the engine", "type": "main", "index": 0 }]] },
+    "Ask the engine": { "main": [[{ "node": "Show the checks", "type": "main", "index": 0 }]] }
+  }
+}

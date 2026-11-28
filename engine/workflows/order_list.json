@@ -1,0 +1,59 @@
+{
+  "name": "Order list",
+  "id": "OrderListForm01",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "orderlistform01-0001-4000-8000-000000000001",
+      "name": "Order list form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [0, 0],
+      "webhookId": "order-list",
+      "parameters": {
+        "formTitle": "Order list",
+        "formDescription": "Everything a term's approved lessons need that 03_resources/ says the school doesn't have.",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "Term", "fieldType": "number", "requiredField": true },
+            { "fieldLabel": "Your name", "requiredField": true }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "orderlistform01-0001-4000-8000-000000000002",
+      "name": "Ask the engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [260, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://engine:3001/api/step",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ kind: 'order_list', term: $json['Term'], teacher: $json['Your name'] }) }}",
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 600000 }
+      }
+    },
+    {
+      "id": "orderlistform01-0001-4000-8000-000000000003",
+      "name": "Show the result",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [520, 0],
+      "webhookId": "order-list-result",
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ (() => { const e = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); if ($json.error) return '<h2>Not made</h2><p>' + e($json.error) + '</p>'; return '<h2>Made: ' + e($json.file) + '</h2><p>' + ($json.failed ? e($json.failed) + ' check(s) failed: read them on the teacher page.' : 'Every check passed.') + ' Read it and approve it on the teacher page.</p><pre style=\"white-space:pre-wrap\">' + e(String($json.text || '').replace(/^<!-- engine:.*-->\\n?/, '')) + '</pre>'; })() }}"
+      }
+    }
+  ],
+  "connections": {
+    "Order list form": { "main": [[{ "node": "Ask the engine", "type": "main", "index": 0 }]] },
+    "Ask the engine": { "main": [[{ "node": "Show the result", "type": "main", "index": 0 }]] }
+  }
+}

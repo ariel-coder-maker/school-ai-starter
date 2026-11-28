@@ -460,4 +460,4 @@ async function review(kind, md, target, callChain, cfg) {
   }
 }
 
-module.exports = { automatic, review, ibLeaks, citations, LESSON_KINDS, KINDS_OF_WORK };
+module.exports = { automatic, review, ibLeaks, citations, LESSON_KINDS, KINDS_OF_WORK, KNOWN_KINDS: Object.keys(AUTO) };
