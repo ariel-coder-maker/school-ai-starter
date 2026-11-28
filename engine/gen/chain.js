@@ -6,38 +6,13 @@
 'use strict';
 const models = require('./lib/models.js');
 
-// The provider's own list of model names, or why it couldn't be read.
-async function modelList(step) {
-  const p = models.PROVIDERS[step.provider];
-  if (!p || p.wire === 'practice') return { skip: true };
-  const key = process.env[p.keyEnv];
-  const url = p.wire === 'anthropic' ? 'https://api.anthropic.com/v1/models?limit=1000'
-    : p.url().replace(/\/chat\/completions$/, '/models');
-  const headers = p.wire === 'anthropic' ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' } : { Authorization: `Bearer ${key}` };
-  try {
-    const r = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
-    if (r.status === 401 || r.status === 403) return { error: 'the key was refused: check it, or make a new one' };
-    if (!r.ok) return { error: `could not read the model list (HTTP ${r.status})` };
-    const j = await r.json();
-    return { ids: (j.data || []).map(m => String(m.id || '').replace(/^models\//, '')) };
-  } catch (e) { return { error: `could not reach the provider: ${e.message}` }; }
-}
-
 async function main() {
   const check = process.argv.includes('--check');
-  const steps = models.chain();
+  const steps = check ? await models.checkModels() : models.chain();
   for (const s of steps) {
     const price = s.price.in == null ? 'price not set' : s.price.in === 0 && s.price.out === 0 ? 'free' : `$${s.price.in} / $${s.price.out} per million`;
     let note = s.usable ? '' : s.why;
-    if (check && s.usable) {
-      const l = await modelList(s);
-      if (l.error) note = `✗ ${l.error}`;
-      else if (l.ids && !l.ids.includes(s.model)) {
-        const stem = s.model.split(/[-.]/)[0];
-        const like = l.ids.filter(id => id.startsWith(stem)).slice(0, 6);
-        note = `✗ "${s.model}" is not offered any more${like.length ? `. Similar: ${like.join(', ')}` : ''}`;
-      } else if (l.ids) note = '✓ key works, model exists';
-    }
+    if (check && s.check) note = `${s.check === 'key works, model exists' ? '✓' : '✗'} ${s.check}`;
     console.log(`${s.usable ? '✓' : '·'} ${String(s.position).padStart(2)}. ${(s.model || '(no model)').padEnd(22)} ${s.label.padEnd(15)} ${price.padEnd(26)} ${note}`);
   }
   const live = steps.filter(s => s.usable);

@@ -44,3 +44,12 @@ test('the feedback forms keep no copy of student work in n8n', () => {
     assert.equal(w.settings.saveExecutionProgress, false, file);
   }
 });
+
+test('the three scheduled jobs run on a schedule and hand the work to the engine', () => {
+  for (const [file, route] of [['weekly_report.json', '/api/admin/report'], ['nightly_backup.json', '/api/admin/backup'], ['clear_student_work.json', '/api/feedback/purge']]) {
+    assert.ok(FILES.includes(file), file);
+    const w = JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8'));
+    assert.equal(w.nodes.filter(n => n.type === 'n8n-nodes-base.scheduleTrigger').length, 1, file);
+    assert.ok(w.nodes.some(n => n.type === 'n8n-nodes-base.httpRequest' && n.parameters.url === `http://engine:3001${route}`), file);
+  }
+});

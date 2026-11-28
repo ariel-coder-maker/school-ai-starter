@@ -36,6 +36,8 @@ you through Docker, keys and the first run (`SETUP.md`, Step 3).
 | `workflows/teacher_form.json` | An n8n form that makes a step through the engine |
 | `gen/feedback.js`, `gen/lib/feedback.js`, `gen/lib/student_work.js` | Feedback on student work: off until `00_school/student_work.md` allows it; drafted only by the providers the school lists; approved, exported and deleted after the retention period |
 | `workflows/feedback_one.json`, `workflows/feedback_batch.json` | n8n forms that draft feedback on one student's work, or on a folder of it |
+| `gen/admin.js`, `gen/lib/admin.js`, `gen/lib/backup.js` | Health at a glance, model checks (never showing keys), the weekly report, and database backups and restore |
+| `workflows/weekly_report.json`, `workflows/nightly_backup.json`, `workflows/clear_student_work.json` | The scheduled jobs: Monday's report, the nightly backup, and deleting student work past the retention period |
 | `workflows/library_add.json`, `workflows/library_search.json` | n8n forms that add a source to the library and search it, through the engine |
 | `test/practice_test.sh` | The whole engine end to end, in practice mode, in a throwaway copy |
 
@@ -92,6 +94,14 @@ docker compose -f engine/docker-compose.yml exec engine node feedback.js batch -
 ```bash
 docker compose -f engine/docker-compose.yml exec engine node feedback.js purge
 ```
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node admin.js health
+```
+
+The three scheduled jobs are n8n workflows: import each one like the forms,
+then publish it (`n8n publish:workflow --id=WeeklyReport01`, `NightlyBackup01`,
+`ClearStudentWork01`) and restart n8n.
 
 To use the two library forms in n8n, import them like the teacher form
 (`n8n import:workflow --input=/workflows/library_add.json`, then

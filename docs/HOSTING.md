@@ -77,11 +77,41 @@ the same proxy.
 
 ## Backups
 
+The engine backs up its database every night once the **Nightly backup** n8n
+job is imported (`engine/workflows/nightly_backup.json`), or by hand:
+
 ```bash
-docker compose -f engine/docker-compose.yml exec -T postgres pg_dump -U school_ai school_ai > school_ai_backup.sql
+docker compose -f engine/docker-compose.yml exec engine node admin.js backup
 ```
 
-Run that nightly, and back up the kit folder with your normal file backups.
+Backups go to the engine's own Docker volume (`backups`, at `/backups` inside
+the engine), never into the kit folder, because a school may share that
+folder. The newest 14 are kept (`BACKUP_KEEP` in `engine/.env`), and they never
+hold student work. **They hold password hashes**, so only the engine can read
+them. To keep a copy off the computer, copy them to a private place (not the
+shared kit folder):
+
+```bash
+docker compose -f engine/docker-compose.yml cp engine:/backups <a private folder>
+```
+
+Back up the kit folder itself with your normal file backups: the school's
+files live there, not in the database. To restore from a copy, put the file
+back first: `docker compose -f engine/docker-compose.yml cp <file> engine:/backups/`.
+
+To restore one (it replaces the database's contents, and everyone signs in
+again):
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node admin.js backups
+```
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node admin.js restore school_ai_<date>.json.gz --yes
+```
+
+Then rebuild library search: `docker compose -f engine/docker-compose.yml exec engine node library.js reindex --force`. A full
+database copy is still possible with `pg_dump` from the postgres container.
 **Never run `docker compose down -v`**: the `-v` deletes the database volume,
 and every approval with it.
 

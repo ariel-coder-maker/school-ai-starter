@@ -21,6 +21,7 @@ engine/.env
 
 # Engine data
 engine/data/
+engine/backups/
 engine/n8n_data/
 engine/postgres_data/
 *.log

@@ -50,3 +50,6 @@ a.file { word-break: break-all; }
 @media (max-width: 600px) { main { padding: 14px 12px; } h1 { font-size: 19px; } }
 .hit { margin-top: 10px; }
 .passage { margin-top: 6px; white-space: pre-wrap; font-size: 14px; }
+.facts { margin: 8px 0; padding-left: 18px; }
+.facts li { margin: 3px 0; }
+select[data-role] { width: auto; }

@@ -79,6 +79,17 @@ One answer in setup (A8, "program") is the only switch.
   neutral, and a check fails any IB-only term in a non-IB school's work unless
   that school wrote the term in its own files.
 
+## Admin and health
+
+The Admin page says, in plain sentences, what needs attention: no AI model
+ready, spend near the monthly limit, a framework nobody has checked, no recent
+backup, student work past its retention period. It checks each key and model
+name with the providers (free, and never showing a key), writes a weekly
+status and spend report, backs up the database, and manages people: roles,
+re-enabling, and one-use password reset links. The school always keeps one
+admin who can sign in. Three n8n jobs run on their own: the Monday report, the
+nightly backup, and clearing expired student work.
+
 ## Feedback on student work
 
 Off until the school turns it on, in `00_school/student_work.md`, after it has

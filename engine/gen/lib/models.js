@@ -18,6 +18,7 @@ const DB = require('./db.js');
 
 const dashscope = () => (process.env.DASHSCOPE_BASE_URL || 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1').replace(/\/+$/, '');
 const local = () => String(process.env.LOCAL_AI_URL || '').replace(/\/+$/, '');
+const openaiBase = () => (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
 
 // embedUrl: the provider can also make embeddings (for meaning-based library
 // search); embedBatch: how many texts it takes per request.
@@ -29,8 +30,8 @@ const PROVIDERS = {
   gemini:     { label: 'Google Gemini', keyEnv: 'GEMINI_API_KEY',     wire: 'openai', url: () => 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
                 embedUrl: () => 'https://generativelanguage.googleapis.com/v1beta/openai/embeddings' },
   nvidia:     { label: 'NVIDIA',        keyEnv: 'NVIDIA_API_KEY',     wire: 'openai', url: () => 'https://integrate.api.nvidia.com/v1/chat/completions' },
-  openai:     { label: 'OpenAI',        keyEnv: 'OPENAI_API_KEY',     wire: 'openai', url: () => 'https://api.openai.com/v1/chat/completions',
-                embedUrl: () => 'https://api.openai.com/v1/embeddings' },
+  openai:     { label: 'OpenAI',        keyEnv: 'OPENAI_API_KEY',     wire: 'openai', url: () => `${openaiBase()}/chat/completions`,
+                embedUrl: () => `${openaiBase()}/embeddings` },
   openrouter: { label: 'OpenRouter',    keyEnv: 'OPENROUTER_API_KEY', wire: 'openai', url: () => 'https://openrouter.ai/api/v1/chat/completions',
                 embedUrl: () => 'https://openrouter.ai/api/v1/embeddings' },
   // Any OpenAI-compatible server the school runs itself (Ollama, LM Studio,
@@ -39,6 +40,22 @@ const PROVIDERS = {
                 url: () => `${local()}/chat/completions`, embedUrl: () => `${local()}/embeddings` },
   practice:   { label: 'Practice run (no AI, no cost)', keyEnv: null, wire: 'practice' },
 };
+
+// A provider's error can repeat the key it was sent. Its text is cleaned of
+// every key the engine knows, and of anything shaped like a key, before it is
+// shown, logged, or (through the log) backed up.
+function scrub(text) {
+  let t = String(text == null ? '' : text);
+  for (const p of Object.values(PROVIDERS)) {
+    for (const env of [p.keyEnv, p.keyOptional]) {
+      const v = env && process.env[env];
+      if (v && v.length >= 6) t = t.split(v).join('[key removed]');
+    }
+  }
+  return t.replace(/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{12,}/g, '[key removed]')
+    .replace(/\bAIza[0-9A-Za-z_-]{20,}/g, '[key removed]')
+    .replace(/\b(?:nvapi|xai|gsk)-[A-Za-z0-9_-]{12,}/g, '[key removed]');
+}
 
 const authHeader = (p) => {
   const key = p.keyEnv ? process.env[p.keyEnv] : (p.keyOptional && process.env[p.keyOptional]);
@@ -112,7 +129,7 @@ async function callOpenAIWire(step, req) {
     const plain = { 400: 'the request was refused (often a wrong model name)', 401: 'the key was refused',
       402: 'no credit left', 403: 'the key is not allowed to use this model', 404: 'model not found',
       429: 'rate limit or quota reached' }[res.status] || 'the provider had a problem';
-    throw new Error(`${plain} (HTTP ${res.status}): ${body.slice(0, 160).replace(/\s+/g, ' ')}`);
+    throw new Error(`${plain} (HTTP ${res.status}): ${scrub(body).slice(0, 160).replace(/\s+/g, ' ')}`);
   }
   const j = JSON.parse(body);
   const choice = (j.choices || [])[0] || {};
@@ -199,7 +216,7 @@ async function callChain(req, { only } = {}) {
       return { text: out.text, provider: step.provider, model: step.model, tokensIn: out.tokensIn,
         tokensOut: out.tokensOut, cost: cost.usd, priceKnown: cost.known, truncated: !!out.truncated, tried };
     } catch (e) {
-      const why = String(e && e.message || e).slice(0, 300);
+      const why = scrub(String(e && e.message || e)).slice(0, 300);
       tried.push({ model: step.model, failed: why });
       await DB.logCall({ kind: req.kind, target: req.target, provider: step.provider, model: step.model, ok: false, note: why });
     }
@@ -255,7 +272,7 @@ async function embed(texts, { target } = {}) {
         signal: AbortSignal.timeout(2 * 60 * 1000),
       });
       const body = await res.text();
-      if (!res.ok) throw new Error(`the embedding model answered HTTP ${res.status}: ${body.slice(0, 160).replace(/\s+/g, ' ')}`);
+      if (!res.ok) throw new Error(`the embedding model answered HTTP ${res.status}: ${scrub(body).slice(0, 160).replace(/\s+/g, ' ')}`);
       const j = JSON.parse(body);
       const data = (j.data || []).slice().sort((a, b) => (a.index || 0) - (b.index || 0));
       if (data.length !== batch.length || data.some(d => !Array.isArray(d.embedding))) {
@@ -268,11 +285,48 @@ async function embed(texts, { target } = {}) {
       vectors.push(...data.map(d => d.embedding));
       cost += c.usd;
     } catch (e) {
-      await DB.logCall({ kind: 'embed', target, provider: step.provider, model: step.model, ok: false, note: String(e.message || e).slice(0, 300) });
+      await DB.logCall({ kind: 'embed', target, provider: step.provider, model: step.model, ok: false, note: scrub(String(e.message || e)).slice(0, 300) });
       throw e;
     }
   }
   return { vectors, model: step.model, cost };
 }
 
-module.exports = { PROVIDERS, chain, callChain, config, embedding, embed };
+// The provider's own list of model names, or why it couldn't be read. Free: no
+// AI call. A provider's error text is never passed on: it can echo the key.
+async function modelList(step) {
+  const p = PROVIDERS[step.provider];
+  if (!p || p.wire === 'practice') return { skip: true };
+  const url = p.wire === 'anthropic' ? 'https://api.anthropic.com/v1/models?limit=1000' : p.url().replace(/\/chat\/completions$/, '/models');
+  const headers = p.wire === 'anthropic'
+    ? { 'x-api-key': process.env[p.keyEnv], 'anthropic-version': '2023-06-01' } : authHeader(p);
+  try {
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
+    if (r.status === 401 || r.status === 403) return { error: 'the key was refused: check it, or make a new one' };
+    if (!r.ok) return { error: `could not read the model list (HTTP ${r.status})` };
+    const j = await r.json();
+    return { ids: (j.data || []).map(m => String(m.id || '').replace(/^models\//, '')) };
+  } catch (e) { return { error: 'could not reach the provider' }; }
+}
+
+// Every step of the chain, and for each one that can run: does its key work,
+// and is its model still offered?
+async function checkModels() {
+  const out = [];
+  for (const s of chain()) {
+    let check = null;
+    if (s.usable && PROVIDERS[s.provider] && PROVIDERS[s.provider].wire !== 'practice') {
+      const l = await modelList(s);
+      if (l.error) check = l.error;
+      else if (l.ids && !l.ids.includes(s.model)) {
+        const stem = s.model.split(/[-.]/)[0];
+        const like = l.ids.filter(id => id.startsWith(stem)).slice(0, 6);
+        check = `"${s.model}" is not offered any more${like.length ? `. Similar: ${like.join(', ')}` : ''}`;
+      } else if (l.ids) check = 'key works, model exists';
+    }
+    out.push({ position: s.position, provider: s.provider, label: s.label, model: s.model, price: s.price, usable: s.usable, why: s.why, check });
+  }
+  return out;
+}
+
+module.exports = { PROVIDERS, chain, callChain, config, embedding, embed, checkModels };

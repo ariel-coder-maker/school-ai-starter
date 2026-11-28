@@ -45,7 +45,7 @@ async function createInvite({ role, createdBy = null, days = 7 }) {
 
 async function checkInvite(token) {
   const { rows } = await DB.db().query(
-    'select role from invites where token_hash = $1 and used_at is null and expires_at > now()', [tokenHash(token)]);
+    "select role from invites where token_hash = $1 and kind = 'join' and used_at is null and expires_at > now()", [tokenHash(token)]);
   return rows[0] ? { role: rows[0].role } : null;
 }
 
@@ -60,7 +60,7 @@ async function acceptInvite(token, { name, password }) {
   try {
     await client.query('begin');
     const claimed = await client.query(
-      `update invites set used_at = now() where token_hash = $1 and used_at is null and expires_at > now() returning id, role`,
+      `update invites set used_at = now() where token_hash = $1 and kind = 'join' and used_at is null and expires_at > now() returning id, role`,
       [tokenHash(token)]);
     if (!claimed.rows.length) throw new Refused(BAD_INVITE);
     const user = await client.query(
@@ -118,9 +118,65 @@ async function listUsers() {
   return rows;
 }
 
+// The school must always keep one admin who can sign in.
+const KEEP_ADMIN = 'The school must always keep one admin who can sign in. Make someone else an admin first.';
+async function isLastAdmin(id) {
+  const { rows } = await DB.db().query('select role, disabled from users where id = $1', [id]);
+  return rows[0] && rows[0].role === 'admin' && !rows[0].disabled && (await countUsers('admin')) <= 1;
+}
+
 async function setDisabled(id, disabled) {
+  if (disabled && await isLastAdmin(id)) throw new Refused(KEEP_ADMIN);
   await DB.db().query('update users set disabled = $2 where id = $1', [id, !!disabled]);
   if (disabled) await DB.db().query('delete from sessions where user_id = $1', [id]);
+}
+
+async function setRole(id, role) {
+  if (!['admin', 'teacher'].includes(role)) throw new Refused('A role is admin or a teacher.');
+  if (role === 'teacher' && await isLastAdmin(id)) throw new Refused(KEEP_ADMIN);
+  const { rowCount } = await DB.db().query('update users set role = $2 where id = $1', [id, role]);
+  if (!rowCount) throw new Refused('There is no such account.');
+}
+
+// A one-use link that lets one person choose a new password. Using it signs
+// them out everywhere. It can't be used to make a new account.
+async function createReset(id, { by = null, hours = 24 } = {}) {
+  const { rows } = await DB.db().query('select role from users where id = $1', [id]);
+  if (!rows[0]) throw new Refused('There is no such account.');
+  const token = newToken();
+  await DB.db().query(
+    `insert into invites (token_hash, role, created_by, expires_at, kind, user_id)
+     values ($1, $2, $3, now() + make_interval(hours => $4), 'reset', $5)`,
+    [tokenHash(token), rows[0].role, by, hours, id]);
+  return { token };
+}
+
+async function checkReset(token) {
+  const { rows } = await DB.db().query(
+    `select u.name from invites i join users u on u.id = i.user_id
+      where i.token_hash = $1 and i.kind = 'reset' and i.used_at is null and i.expires_at > now()`, [tokenHash(token)]);
+  return rows[0] ? { name: rows[0].name } : null;
+}
+
+async function acceptReset(token, { password }) {
+  if (String(password || '').length < MIN_PASSWORD) throw new Refused(`Your password must be at least ${MIN_PASSWORD} characters.`);
+  const client = await DB.db().connect();
+  try {
+    await client.query('begin');
+    const claimed = await client.query(
+      `update invites set used_at = now() where token_hash = $1 and kind = 'reset' and used_at is null and expires_at > now()
+       returning user_id`, [tokenHash(token)]);
+    if (!claimed.rows.length) throw new Refused('This reset link has expired or was already used. Ask your school admin for a new one.');
+    const id = claimed.rows[0].user_id;
+    const u = await client.query('update users set password_hash = $2 where id = $1 returning id, name, role', [id, hashPassword(password)]);
+    await client.query('update invites set used_by = $1 where token_hash = $2', [id, tokenHash(token)]);
+    await client.query('delete from sessions where user_id = $1', [id]);
+    await client.query('commit');
+    return u.rows[0];
+  } catch (e) {
+    await client.query('rollback');
+    throw e;
+  } finally { client.release(); }
 }
 
 async function listClasses(userId) {
@@ -145,5 +201,5 @@ module.exports = {
   SESSION_COOKIE, SESSION_HOURS, MIN_PASSWORD,
   hashPassword, verifyPassword, tokenHash,
   createInvite, checkInvite, acceptInvite, login, userFromToken, logout,
-  countUsers, listUsers, setDisabled, listClasses, addClass, deleteClass,
+  countUsers, listUsers, setDisabled, setRole, createReset, checkReset, acceptReset, listClasses, addClass, deleteClass,
 };

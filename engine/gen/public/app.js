@@ -1,6 +1,6 @@
 // The teacher app. Hash routes:
 //   #/signin  #/join/<token>  #/  #/class/<id>  #/unit/<subject>/<unit>
-//   #/file/<path>  #/admin  #/curriculum  #/library  #/feedback
+//   #/file/<path>  #/admin  #/curriculum  #/library  #/feedback  #/reset/<token>
 // Everything comes from the engine's API; this file holds no school data.
 'use strict';
 const $app = document.getElementById('app');
@@ -77,6 +77,23 @@ async function joinPage(token) {
     const p = document.getElementById('p').value;
     if (p !== document.getElementById('p2').value) throw new Error("The two passwords don't match.");
     me = await api('/api/join', { method: 'POST', body: { token, name: document.getElementById('n').value, password: p } });
+    go(me.role === 'admin' ? '#/admin' : '#/');
+  });
+}
+
+// A one-use link from the admin, to choose a new password.
+async function resetPage(token) {
+  let who;
+  try { who = await api(`/api/reset/${encodeURIComponent(token)}`); }
+  catch (e) { $app.innerHTML = `<div class="narrow"><h1>New password</h1>${msg(e.message, true)}</div>`; return; }
+  $app.innerHTML = `<div class="narrow"><h1>New password for ${esc(who.name)}</h1><p>The link works once. Choosing a new password signs you out everywhere else.</p>
+    <label for="p">New password (at least 10 characters)</label><input id="p" type="password" autocomplete="new-password">
+    <label for="p2">New password again</label><input id="p2" type="password" autocomplete="new-password">
+    <button id="go">Save my new password</button><div id="out"></div></div>`;
+  document.getElementById('go').onclick = () => busy(document.getElementById('go'), document.getElementById('out'), async () => {
+    const p = document.getElementById('p').value;
+    if (p !== document.getElementById('p2').value) throw new Error("The two passwords don't match.");
+    me = await api('/api/reset', { method: 'POST', body: { token, password: p } });
     go(me.role === 'admin' ? '#/admin' : '#/');
   });
 }
@@ -217,27 +234,62 @@ async function filePage(path) {
 // ── admin: the school layer, people, spend ────────────────────────────────
 async function adminPage() {
   if (me.role !== 'admin') { $app.innerHTML = `<h1>Admin</h1>${msg('This area is for the school admin.')}`; return; }
-  const [files, users, status] = await Promise.all([api('/api/school'), api('/api/users'), api('/api/status')]);
-  const live = status.chain.filter(c => c.usable);
+  const [files, users, h] = await Promise.all([api('/api/school'), api('/api/users'), api('/api/admin/health')]);
+  const usd = (n) => `$${Number(n || 0).toFixed(2)}`;
+  const facts = [
+    `AI models ready: <b>${h.models.ready.map(esc).join(' → ') || 'none'}</b>${h.models.practice ? ' (practice mode: no AI, no cost)' : ''}.`,
+    `Spent this month: <b>${usd(h.spend.monthUsd)}</b>${h.spend.limitUsd ? ` of a ${usd(h.spend.limitUsd)} limit` : ''}.`,
+    `Waiting for approval: ${h.work.drafts} draft(s), ${h.work.changed} changed since approval, ${h.work.outOfDate} out of date.`,
+    `Library: ${h.library.files} source(s). Search by meaning is ${h.embeddings.usable ? 'on' : 'off'}.`,
+    `Feedback on student work: ${h.feedback.enabled ? `on, ${h.feedback.pieces} piece(s) kept, deleted after ${h.feedback.retentionDays} days` : 'off'}.`,
+    `Backups: ${h.backups.count}${h.backups.latestAt ? `, the latest on ${esc(h.backups.latestAt.slice(0, 16).replace('T', ' '))}` : ''}.`,
+  ];
   $app.innerHTML = `<h1>Admin</h1>
+    <h2>Health</h2>
+    ${h.problems.length ? h.problems.map(p => msg(p, true)).join('') : msg('Nothing needs attention.')}
+    <ul class="facts">${facts.map(f => `<li>${f}</li>`).join('')}</ul>
+    <div class="row"><button class="quiet" id="chk">Check keys and models</button><button class="quiet" id="rep">Make this week's report</button><button class="quiet" id="bak">Back up now</button></div>
+    <div id="hout"></div>
+    <h2>People</h2><div class="scroll"><table><tr><th>Name</th><th>Role</th><th>Account</th><th></th></tr>${users.map(u => `<tr><td>${esc(u.name)}</td>
+      <td>${u.name === me.name ? esc(u.role) : `<select data-role="${u.id}"><option value="teacher"${u.role === 'teacher' ? ' selected' : ''}>teacher</option><option value="admin"${u.role === 'admin' ? ' selected' : ''}>admin</option></select>`}</td>
+      <td>${u.disabled ? 'disabled' : 'active'}</td>
+      <td>${u.name === me.name ? '' : `<button class="quiet" data-user="${u.id}" data-disabled="${u.disabled}">${u.disabled ? 'Enable' : 'Disable'}</button>
+        <button class="quiet" data-reset="${u.id}" data-name="${esc(u.name)}">Reset password</button>`}</td></tr>`).join('')}</table></div>
+    <div id="pout"></div>
     <h2>Invite a teacher</h2>
     <div class="row"><div><label for="ir">Role</label><select id="ir"><option value="teacher">Teacher</option><option value="admin">Another admin</option></select></div>
       <button id="inv">Make an invite link</button></div><div id="iout"></div>
-    <h2>People</h2><div class="scroll"><table>${users.map(u => `<tr><td>${esc(u.name)}</td><td>${u.role}</td><td>${u.disabled ? 'disabled' : 'active'}</td>
-      <td>${u.name === me.name ? '' : `<button class="quiet" data-user="${u.id}" data-disabled="${u.disabled}">${u.disabled ? 'Enable' : 'Disable'}</button>`}</td></tr>`).join('')}</table></div>
-    <h2>AI models and spending</h2>
-    <p>${live.length ? `Tried in this order: <b>${live.map(c => esc(c.model)).join(' → ')}</b>.` : msg('No AI key yet. See engine/PROVIDERS.md.', true)}
-      This month: <b>$${status.spend.usd.toFixed(2)}</b>${status.limit ? ` of a $${status.limit} limit` : ''}.</p>
     <h2>The school layer</h2><p class="meta">Every teacher's work reads these. Each save keeps the earlier version in 00_school/.versions/.</p>
     ${files.map((f, i) => `<label for="sf${i}">${esc(f.name)}${f.missing ? ' (not filled in yet: showing the template)' : ''}</label>
       <textarea class="file" id="sf${i}">${esc(f.text)}</textarea><button class="quiet" data-save="${i}">Save ${esc(f.name)}</button><div id="so${i}"></div>`).join('')}`;
+  const hout = document.getElementById('hout');
+  document.getElementById('chk').onclick = (e) => busy(e.target, hout, async () => {
+    const r = await api('/api/admin/check-models', { method: 'POST', body: {} });
+    hout.innerHTML = `<div class="scroll"><table>${r.map(s => `<tr><td>${s.position}.</td><td>${esc(s.model || s.provider)}</td><td>${esc(s.check || (s.usable ? 'ready' : s.why))}</td></tr>`).join('')}</table></div>`;
+  }, 'Checking…');
+  document.getElementById('rep').onclick = (e) => busy(e.target, hout, async () => {
+    const r = await api('/api/admin/report', { method: 'POST', body: {} });
+    hout.innerHTML = `${msg(`Saved as ${r.file}.`)}<pre>${esc(r.text)}</pre>`;
+  }, 'Writing…');
+  document.getElementById('bak').onclick = (e) => busy(e.target, hout, async () => {
+    const r = await api('/api/admin/backup', { method: 'POST', body: {} });
+    hout.innerHTML = msg(`Backed up to ${r.file}. Backups stay in the engine's own private storage. To keep copies elsewhere, see docs/HOSTING.md: they hold password hashes, so keep them private.`);
+  }, 'Backing up…');
+  const pout = document.getElementById('pout');
   document.getElementById('inv').onclick = (e) => busy(e.target, document.getElementById('iout'), async () => {
     const r = await api('/api/invites', { method: 'POST', body: { role: document.getElementById('ir').value } });
     document.getElementById('iout').innerHTML = `<div class="msg">Send this link to the person (it works once, for 7 days):<br><b>${esc(r.link)}</b></div>`;
   });
-  document.querySelectorAll('[data-user]').forEach(b => b.onclick = () => busy(b, document.getElementById('iout'), async () => {
-    await api(`/api/users/${b.dataset.user}/disable`, { method: 'POST', body: { disabled: b.dataset.disabled !== 'true' } });
+  document.querySelectorAll('[data-user]').forEach(b => b.onclick = () => busy(b, pout, async () => {
+    await api(`/api/users/${b.dataset.user}/${b.dataset.disabled === 'true' ? 'enable' : 'disable'}`, { method: 'POST', body: { disabled: true } });
     adminPage();
+  }));
+  document.querySelectorAll('[data-role]').forEach(sel => sel.onchange = () => busy(sel, pout, async () => {
+    try { await api(`/api/users/${sel.dataset.role}/role`, { method: 'POST', body: { role: sel.value } }); } finally { adminPage(); }
+  }));
+  document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => busy(b, pout, async () => {
+    const r = await api(`/api/users/${b.dataset.reset}/reset`, { method: 'POST', body: {} });
+    pout.innerHTML = `<div class="msg">Give this link to ${esc(b.dataset.name)} (it works once, for 24 hours):<br><b>${esc(r.link)}</b></div>`;
   }));
   document.querySelectorAll('[data-save]').forEach(b => b.onclick = () => busy(b, document.getElementById(`so${b.dataset.save}`), async () => {
     const f = files[Number(b.dataset.save)];
@@ -458,6 +510,8 @@ async function route() {
   const join = h.match(/^\/join\/(.+)$/);
   try {
     if (join) { me = null; header(); return await joinPage(decodeURIComponent(join[1])); }
+    const reset = h.match(/^\/reset\/(.+)$/);
+    if (reset) { me = null; header(); return await resetPage(decodeURIComponent(reset[1])); }
     if (h === '/signin') { me = null; header(); return signinPage(); }
     if (!me) me = await api('/api/me');
     header();

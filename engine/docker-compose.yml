@@ -50,14 +50,29 @@ services:
       ENGINE_PORT_HOST: ${ENGINE_PORT:-3000}
       # n8n reaches the engine here, on the Docker network only (never published).
       ENGINE_INTERNAL_PORT: 3001
+      # Backups hold password hashes, so they live in the engine's own volume,
+      # never in the kit folder (which a school may share).
+      BACKUP_DIR: /backups
     volumes:
       - ../:/kit
+      - backups:/backups
     ports:
       - "127.0.0.1:${ENGINE_PORT:-3000}:3000"
     command: sh -c "npm install --omit=dev --no-audit --no-fund --no-update-notifier --loglevel=error && node server.js"
     depends_on:
       postgres:
         condition: service_healthy
+      backups-init:
+        condition: service_completed_successfully
+
+  # A one-off step before the engine starts: the backups volume belongs to the
+  # engine's user, and nobody else can read it.
+  backups-init:
+    image: node:22.20.0-bookworm-slim
+    user: "0:0"
+    command: sh -c "chown ${KIT_UID:-1000}:${KIT_GID:-1000} /backups && chmod 700 /backups"
+    volumes:
+      - backups:/backups
 
   n8n:
     image: n8nio/n8n:2.28.6
@@ -80,3 +95,4 @@ services:
 volumes:
   postgres_data:
   n8n_data:
+  backups:

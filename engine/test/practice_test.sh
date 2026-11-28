@@ -15,7 +15,7 @@ pass=0; fail=0
 ok()   { pass=$((pass+1)); echo "  pass  $1"; }
 bad()  { fail=$((fail+1)); echo "  FAIL  $1"; echo "        got: $(echo "$2" | tail -3 | tr '\n' ' ')"; }
 expect() { local name="$1" want="$2"; shift 2; local got; got="$("$@" 2>&1)"; if echo "$got" | grep -qE "$want"; then ok "$name"; else bad "$name" "$got"; fi; }
-E() { docker exec ${P}-engine-1 "$@"; }
+E() { MSYS_NO_PATHCONV=1 docker exec ${P}-engine-1 "$@"; }
 
 # MSYS_NO_PATHCONV (Git Bash on Windows) stops /paths inside containers being rewritten.
 cleanup() {
@@ -232,6 +232,36 @@ OLD="$T/07_student_work/science/grade_7_t1_forces/7B-03/work.md"
 sed -i "s/added=[0-9-]*/added=2000-01-01/" "$OLD"
 expect "work past the retention period is deleted"   "7B-03"                        E node feedback.js purge
 expect "and is really gone"                          "^gone$"                       sh -c "[ -e '$OLD' ] && echo still-there || echo gone"
+
+echo "Admin and health"
+expect "health shows practice mode"                  "practice mode"                E node admin.js health
+expect "health asks for a backup"                    "No backup in the last two days" E node admin.js health
+expect "the weekly report is written"                "Wrote 06_outputs/reports/"    E node admin.js report
+expect "the report holds no student work"            "^0$"                          sh -c "cat '$T'/06_outputs/reports/*.md | grep -c '07_student_work\|7B-' || true"
+expect "a backup is made, leaving out student work"   "Left out [1-9][0-9]* row"     E node admin.js backup
+LATEST=$(E node admin.js backups --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["file"])')
+expect "backups are listed"                          "^school_ai_"                  E node admin.js backups
+expect "backups are not in the kit folder"           "^none$"                       sh -c "ls '$T/engine/backups' 2>/dev/null | grep -q . && echo some || echo none"
+expect "backups are private to the engine"           "^drwx------"                  E ls -ld /backups
+expect "a restore needs --yes"                       "with --yes"                   E node admin.js restore "$LATEST"
+expect "a teacher can't see health"                  "^403$"                        curl -s -o /dev/null -w '%{http_code}' -b "$J2" $TP/api/admin/health
+CMD=$(E node admin.js health --json 2>&1)
+API=$(curl -s -b "$J1" $TP/api/admin/health)
+expect "the command and the Admin page give the same health" "^same$"               python3 -c 'import json,sys; s=lambda h: (h["models"], h["embeddings"], h["feedback"]["enabled"], h["feedback"]["retentionDays"]); print("same" if s(json.loads(sys.argv[1])) == s(json.loads(sys.argv[2])) else "different")' "$CMD" "$API"
+for wf in weekly_report nightly_backup clear_student_work; do
+  expect "n8n imports $wf"                           "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/$wf.json
+done
+BEFORE=$(E ls /backups | wc -l)
+docker exec -e N8N_RUNNERS_BROKER_PORT=5681 ${P}-n8n-1 n8n execute --id=NightlyBackup01 >/dev/null 2>&1
+AFTER=$(E ls /backups | wc -l)
+expect "the nightly backup job makes a backup"       "^more$"                       sh -c "[ $AFTER -gt $BEFORE ] && echo more || echo same"
+rm -f "$T"/06_outputs/reports/*.md
+docker exec -e N8N_RUNNERS_BROKER_PORT=5681 ${P}-n8n-1 n8n execute --id=WeeklyReport01 >/dev/null 2>&1
+expect "the weekly report job writes the report"     "^1$"                          sh -c "ls '$T/06_outputs/reports/' | wc -l"
+GONE="$T/07_student_work/science/grade_7_t1_forces/7B-02"
+sed -i "s/added=[^ ]*/added=2000-01-01/" "$GONE/work.md"
+docker exec -e N8N_RUNNERS_BROKER_PORT=5681 ${P}-n8n-1 n8n execute --id=ClearStudentWork01 >/dev/null 2>&1
+expect "the clearing job deletes expired student work" "^gone$"                    sh -c "[ -e '$GONE' ] && echo still-there || echo gone"
 
 # --- Phase 2: program packs, the loader, and keeping IB out of the way ---
 echo "Isolation and the loader (general school)"

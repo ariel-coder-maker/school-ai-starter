@@ -23,6 +23,8 @@ const { approve } = require('./approve.js');
 const { gather } = require('./status.js');
 const curriculum = require('./curriculum.js');
 const library = require('./lib/library.js');
+const adminLib = require('./lib/admin.js');
+const backup = require('./lib/backup.js');
 const feedback = require('./lib/feedback.js');
 const { stateOf } = require('./lib/state.js');
 const studentWork = require('./lib/student_work.js');
@@ -114,6 +116,27 @@ const ROUTES = [
     await auth.setDisabled(Number(params[0]), body.disabled !== false);
     return { body: { ok: true } };
   } },
+  { method: 'POST', path: /^\/api\/users\/(\d+)\/enable$/, admin: true, handler: async ({ params }) => {
+    await auth.setDisabled(Number(params[0]), false);
+    return { body: { ok: true } };
+  } },
+  { method: 'POST', path: /^\/api\/users\/(\d+)\/role$/, admin: true, handler: async ({ params, body }) => {
+    await auth.setRole(Number(params[0]), String(body.role || ''));
+    return { body: { ok: true } };
+  } },
+  // A one-use link the admin hands to someone who forgot their password.
+  { method: 'POST', path: /^\/api\/users\/(\d+)\/reset$/, admin: true, handler: async ({ req, user, params }) => {
+    const { token } = await auth.createReset(Number(params[0]), { by: user.id });
+    return { body: { link: joinLinkFor(req, token).replace('/#/join/', '/#/reset/') } };
+  } },
+  { method: 'GET', path: /^\/api\/reset\/([A-Za-z0-9_-]+)$/, open: true, handler: async ({ params }) => {
+    const r = await auth.checkReset(params[0]);
+    return r ? { body: r } : { status: 404, body: { error: 'This reset link has expired or was already used. Ask your school admin for a new one.' } };
+  } },
+  { method: 'POST', path: '/api/reset', open: true, handler: async ({ req, body }) => {
+    const u = await auth.acceptReset(body.token, { password: body.password });
+    return signIn(req, u.name, body.password);
+  } },
 
   { method: 'GET', path: '/api/curriculum', handler: () => ({ body: curriculum.overview() }) },
   { method: 'POST', path: '/api/curriculum/pack', admin: true, handler: async ({ body }) =>
@@ -185,6 +208,14 @@ const ROUTES = [
     res.end(r.csv);
   } },
   { method: 'POST', path: '/api/feedback/purge', admin: true, internal: true, handler: async () => ({ body: await feedback.purge({}) }) },
+
+  // Admin and health. n8n can make the weekly report and the nightly backup;
+  // nobody restores through the web: that is a command, with --yes.
+  { method: 'GET', path: '/api/admin/health', admin: true, internal: true, handler: async () => ({ body: await adminLib.health() }) },
+  { method: 'POST', path: '/api/admin/report', admin: true, internal: true, handler: async () => ({ body: await adminLib.report({}) }) },
+  { method: 'POST', path: '/api/admin/check-models', admin: true, handler: async () => ({ body: await models.checkModels() }) },
+  { method: 'POST', path: '/api/admin/backup', admin: true, internal: true, handler: async () => ({ body: await backup.create({}) }) },
+  { method: 'GET', path: '/api/admin/backups', admin: true, handler: () => ({ body: backup.list() }) },
 
   { method: 'GET', path: '/api/status', internal: true, handler: async () => {
     const s = await gather();

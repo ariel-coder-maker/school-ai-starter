@@ -20,6 +20,7 @@ fs.mkdirSync(path.join(TMP, '02_sources'), { recursive: true });
 fs.writeFileSync(path.join(TMP, '02_sources', 'our_framework.md'),
   '# Our framework\n\n## Objectives\n- K Knowing and explaining: K.1, K.2\n- I Investigating: I.1, I.2\n- C Communicating: C.1\n');
 process.env.KIT_DIR = TMP;
+process.env.BACKUP_DIR = path.join(TMP, '.backups-outside-kit');
 process.env.ENGINE_PRACTICE = '1';
 
 const DB = require('../lib/db.js');
@@ -429,4 +430,63 @@ test("a file's page says whether it is a draft or approved, whatever kind of fil
   await call(pub, 'POST', '/api/approve', { cookie: t.cookie, body: { file: d.file } });
   const after = (await call(pub, 'GET', `/api/file?path=${encodeURIComponent(d.file)}`, { cookie: t.cookie })).json;
   assert.equal(after.state.state, 'approved');
+});
+
+// ── People ──────────────────────────────────────────────────────────────────
+test('only the admin manages people', async () => {
+  const t = await join('teacher');
+  const other = await join('teacher');
+  const id = (await call(pub, 'GET', '/api/users', { cookie: (await join('admin')).cookie })).json.find(u => u.name === other.name).id;
+  for (const [p, b] of [[`/api/users/${id}/role`, { role: 'admin' }], [`/api/users/${id}/enable`, {}], [`/api/users/${id}/reset`, {}]]) {
+    assert.equal((await call(pub, 'POST', p, { cookie: t.cookie, body: b })).status, 403, p);
+  }
+});
+
+test('a reset link from the admin lets one person choose a new password', async () => {
+  const admin = await join('admin');
+  const t = await join('teacher');
+  const id = (await call(pub, 'GET', '/api/users', { cookie: admin.cookie })).json.find(u => u.name === t.name).id;
+  const link = (await call(pub, 'POST', `/api/users/${id}/reset`, { cookie: admin.cookie, body: {} })).json.link;
+  const token = link.split('#/reset/')[1];
+  assert.equal((await call(pub, 'GET', `/api/reset/${token}`)).json.name, t.name);
+  const r = await call(pub, 'POST', '/api/reset', { body: { token, password: 'a new long pass phrase' } });
+  assert.equal(r.status, 200, r.text);
+  assert.equal((await call(pub, 'GET', '/api/me', { cookie: t.cookie })).status, 401, 'old sessions end');
+  assert.equal((await call(pub, 'GET', `/api/reset/${token}`)).status, 404);
+});
+
+// ── Admin and health ────────────────────────────────────────────────────────
+test("the admin sees health; a teacher can't", async () => {
+  const admin = await join('admin');
+  const t = await join('teacher');
+  const h = await call(pub, 'GET', '/api/admin/health', { cookie: admin.cookie });
+  assert.equal(h.status, 200, h.text);
+  assert.ok(Array.isArray(h.json.problems));
+  assert.equal(h.json.database.ok, true);
+  assert.equal((await call(pub, 'GET', '/api/admin/health', { cookie: t.cookie })).status, 403);
+  assert.equal((await call(pub, 'POST', '/api/admin/backup', { cookie: t.cookie, body: {} })).status, 403);
+});
+
+test('the command and the API give the same health', async () => {
+  const admin = await join('admin');
+  const api = (await call(pub, 'GET', '/api/admin/health', { cookie: admin.cookie })).json;
+  const out = JSON.parse(require('child_process').execFileSync('node', ['admin.js', 'health', '--json'],
+    { cwd: path.join(__dirname, '..'), env: { ...process.env, KIT_DIR: TMP }, encoding: 'utf8' }));
+  // Spend, counts and times can move while other tests run; what the engine is set up to do can't.
+  const steady = (h) => ({ models: h.models, embeddings: h.embeddings, feedback: { enabled: h.feedback.enabled, providers: h.feedback.providers, retentionDays: h.feedback.retentionDays } });
+  assert.deepEqual(steady(out), steady(api));
+  assert.deepEqual(Object.keys(out).sort(), Object.keys(api).sort());
+});
+
+test('n8n can make the report and the backup, not restore', async () => {
+  const r = await call(internal, 'POST', '/api/admin/report', { body: {} });
+  assert.equal(r.status, 200, r.text);
+  assert.match(r.json.file, /^06_outputs\/reports\//);
+  const b = await call(internal, 'POST', '/api/admin/backup', { body: {} });
+  assert.equal(b.status, 200, b.text);
+  assert.match(b.json.file, /^school_ai_/);
+  assert.equal((await call(internal, 'POST', '/api/admin/restore', { body: { file: b.json.file } })).status, 404);
+  const admin = await join('admin');
+  assert.equal((await call(pub, 'POST', '/api/admin/restore', { cookie: admin.cookie, body: { file: b.json.file } })).status, 404);
+  assert.ok((await call(pub, 'GET', '/api/admin/backups', { cookie: admin.cookie })).json.some(x => x.file === b.json.file));
 });

@@ -66,6 +66,10 @@ create table if not exists invites (
   used_at     timestamptz,
   used_by     integer
 );
+-- A link is either a join link (a new account) or a password reset link for
+-- one existing account; neither works as the other.
+alter table invites add column if not exists kind text not null default 'join';
+alter table invites add column if not exists user_id integer;
 create table if not exists sessions (
   token_hash  text primary key,
   user_id     integer not null references users(id),
@@ -108,7 +112,32 @@ create table if not exists library_passages (
 create index if not exists library_passages_tsv on library_passages using gin (tsv);
 create index if not exists library_passages_file on library_passages (file_id);`;
 
-async function ensureSchema() { await db().query(SCHEMA); }
+// The tables are set up once per version of SCHEMA. When they are current,
+// nothing is changed and nothing is locked, so setting up again (each command
+// does) never waits for, or deadlocks with, work that is writing. When they
+// aren't, one process at a time applies SCHEMA, under a database-wide lock.
+const SCHEMA_VERSION = require('crypto').createHash('sha256').update(SCHEMA).digest('hex').slice(0, 16);
+const SCHEMA_LOCK = 7240201;
+async function current(client) {
+  const { rows } = await client.query("select to_regclass('kit_schema') is not null as t");
+  if (!rows[0].t) return false;
+  const v = await client.query('select version from kit_schema limit 1');
+  return !!v.rows[0] && v.rows[0].version === SCHEMA_VERSION;
+}
+async function ensureSchema(pool = db()) {
+  const client = await pool.connect();
+  try {
+    if (await current(client)) return;
+    await client.query('select pg_advisory_lock($1)', [SCHEMA_LOCK]);
+    try {
+      if (await current(client)) return;
+      await client.query(SCHEMA);
+      await client.query('create table if not exists kit_schema (version text not null)');
+      await client.query('delete from kit_schema');
+      await client.query('insert into kit_schema (version) values ($1)', [SCHEMA_VERSION]);
+    } finally { await client.query('select pg_advisory_unlock($1)', [SCHEMA_LOCK]); }
+  } finally { client.release(); }
+}
 
 async function logCall(c) {
   await db().query(

@@ -1,0 +1,89 @@
+{
+  "name": "Clear expired student work",
+  "id": "ClearStudentWork01",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "id": "clearstudentwork01-0001-4000-8000-000000000001",
+      "name": "Every night at 3:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "notes": "Deletes student work older than the school's retention period (00_school/student_work.md).",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 3,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "clearstudentwork01-0001-4000-8000-000000000003",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "notes": "For running the job by hand, from n8n or with: n8n execute --id=ClearStudentWork01",
+      "parameters": {}
+    },
+    {
+      "id": "clearstudentwork01-0001-4000-8000-000000000002",
+      "name": "Delete expired student work",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://engine:3001/api/feedback/purge",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 600000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every night at 3:00": {
+      "main": [
+        [
+          {
+            "node": "Delete expired student work",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Delete expired student work",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
