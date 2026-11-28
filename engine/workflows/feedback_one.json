@@ -1,0 +1,78 @@
+{
+  "name": "Student feedback (one)",
+  "id": "FeedbackOneForm01",
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveDataSuccessExecution": "none", "saveDataErrorExecution": "none", "saveManualExecutions": false, "saveExecutionProgress": false },
+  "nodes": [
+    {
+      "id": "9e4a6c32-3d4f-4e5a-8162-4c5d6e7f8a01",
+      "name": "Feedback form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [0, 0],
+      "webhookId": "student-feedback",
+      "parameters": {
+        "formTitle": "Draft feedback on one student's work",
+        "formDescription": "Student codes only, like 7B-04: never names. Only the providers your school allows may see student work. The teacher reads and approves every piece on the teacher page before a student sees it.",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "Subject", "placeholder": "as named in 01_curriculum/, e.g. science", "requiredField": true },
+            { "fieldLabel": "Unit", "placeholder": "e.g. grade_7_t1_forces", "requiredField": true },
+            { "fieldLabel": "Student code", "placeholder": "e.g. 7B-04", "requiredField": true },
+            { "fieldLabel": "Work", "fieldType": "textarea", "placeholder": "Paste the student's work. Leave their name out.", "requiredField": true },
+            { "fieldLabel": "Your name", "requiredField": true }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9e4a6c32-3d4f-4e5a-8162-4c5d6e7f8a02",
+      "name": "Save the work",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [260, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://engine:3001/api/feedback/submit",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ subject: $json['Subject'], unit: $json['Unit'], code: $json['Student code'], text: $json['Work'], by: $json['Your name'] }) }}",
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 120000 }
+      }
+    },
+    {
+      "id": "9e4a6c32-3d4f-4e5a-8162-4c5d6e7f8a03",
+      "name": "Draft the feedback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [520, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://engine:3001/api/feedback/draft",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.error ? { error: $json.error } : { subject: $('Feedback form').item.json['Subject'], unit: $('Feedback form').item.json['Unit'], code: $('Feedback form').item.json['Student code'], by: $('Feedback form').item.json['Your name'] }) }}",
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 600000 }
+      }
+    },
+    {
+      "id": "9e4a6c32-3d4f-4e5a-8162-4c5d6e7f8a04",
+      "name": "Show the draft",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [780, 0],
+      "webhookId": "student-feedback-result",
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ (() => { const e = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); const saved = $('Save the work').item.json; if (saved.error) return '<h2>Not saved</h2><p>' + e(saved.error) + '</p>'; if ($json.error) return '<h2>Not drafted</h2><p>' + e($json.error) + '</p>'; return '<h2>Drafted: ' + e(String($json.file).split('/').slice(-2, -1)[0]) + '</h2>' + ((saved.removed || []).length ? '<p>Removed from the work: ' + e(saved.removed.join('; ')) + '</p>' : '') + (saved.warnings || []).map(w => '<p>' + e(w) + '</p>').join('') + '<p>' + ($json.failed ? e($json.failed) + ' check(s) failed.' : 'Every check passed.') + ' The teacher reads and approves it on the teacher page.</p><pre>' + e(String($json.text || '').replace(/^<!-- engine:[^\\n]*\\n/, '')) + '</pre>'; })() }}"
+      }
+    }
+  ],
+  "connections": {
+    "Feedback form": { "main": [[{ "node": "Save the work", "type": "main", "index": 0 }]] },
+    "Save the work": { "main": [[{ "node": "Draft the feedback", "type": "main", "index": 0 }]] },
+    "Draft the feedback": { "main": [[{ "node": "Show the draft", "type": "main", "index": 0 }]] }
+  }
+}

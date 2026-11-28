@@ -20,6 +20,7 @@ Read this file at the start of every session. It is short on purpose.
 | `make the order list` | `04_prompts/order_list.md`: everything a term's approved lessons need that `03_resources/` doesn't have |
 | `check this` | Run `05_checks/checks.md` on the file they name |
 | `load a curriculum` | IB MYP school: the IB pack (`SETUP.md` Step 5). Any other school: `04_prompts/curriculum_loader.md`, with `tracks/general/FINDING_YOUR_CURRICULUM.md` if they have no document yet |
+| `give feedback` | `04_prompts/feedback.md`: draft feedback on anonymized student work against the approved rubric, only if `00_school/student_work.md` allows it |
 | `add to the library`, `search the library <words>` | `04_prompts/library.md`: the school's licensed sources in `02_sources/`, every passage shown with its file and page |
 | `add a subject` | `SETUP.md` Step 5 for the new subject |
 | `update school` | `SETUP.md` Step 4, showing current answers first |
@@ -39,6 +40,7 @@ course) and offer to start it.
 | `04_prompts/` | how each thing is made, step by step | rarely; improved over time |
 | `05_checks/` | the rules every output must pass | grows every time something goes wrong |
 | `06_outputs/<teacher>/` | what each teacher has made | the teacher |
+| `07_student_work/` | anonymized student work and the feedback on it, only if the school turned feedback on; deleted after the school's retention period; never published | the teacher who added it. **An AI tool never opens it**, except for `give feedback` when `00_school/student_work.md` names that tool as allowed |
 | `tracks/ib/`, `tracks/general/` | ready-made defaults for IB MYP, and templates for any other program | not edited by the school |
 | `engine/` | the optional Level 2 program (n8n, database, scripts) | IT, or a confident teacher |
 | `docs/` | how it works, roles, hosting | not edited by the school |
@@ -61,9 +63,13 @@ course) and offer to start it.
    date. Say so.
 5. **Check before you show.** Run `05_checks/checks.md` on everything you make.
    Report what passed. Fix failures first and say what you fixed.
-6. **No student personal data.** No names, grades, photos or reports in this
-   folder, in prompts, or in outputs. Learning needs are described in general
-   terms only.
+6. **No student personal data.** No names, photos or reports in this folder,
+   in prompts, or in outputs. Learning needs are described in general terms
+   only. The one exception is `07_student_work/`: anonymized work (student
+   codes, never names), there only when the school turned feedback on. Never
+   open, read, search or list it, for `status`, `check this` or anything else,
+   unless you are doing `give feedback` and `00_school/student_work.md` names
+   you as allowed.
 7. **Keys stay out of the chat.** API keys live only in `engine/.env`, typed by
    the person. Never ask for them, print them, or commit them.
 8. **A person approves everything students see.** You prepare; they decide.

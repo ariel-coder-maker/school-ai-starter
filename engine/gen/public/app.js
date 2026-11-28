@@ -1,6 +1,6 @@
 // The teacher app. Hash routes:
 //   #/signin  #/join/<token>  #/  #/class/<id>  #/unit/<subject>/<unit>
-//   #/file/<path>  #/admin  #/curriculum  #/library
+//   #/file/<path>  #/admin  #/curriculum  #/library  #/feedback
 // Everything comes from the engine's API; this file holds no school data.
 'use strict';
 const $app = document.getElementById('app');
@@ -32,7 +32,7 @@ function header() {
   const nav = document.getElementById('nav');
   const who = document.getElementById('who');
   if (!me) { nav.innerHTML = ''; who.innerHTML = ''; return; }
-  nav.innerHTML = `<a href="#/">My classes</a><a href="#/library">Library</a><a href="#/curriculum">Curriculum</a>${me.role === 'admin' ? '<a href="#/admin">Admin</a>' : ''}`;
+  nav.innerHTML = `<a href="#/">My classes</a><a href="#/library">Library</a><a href="#/feedback">Feedback</a><a href="#/curriculum">Curriculum</a>${me.role === 'admin' ? '<a href="#/admin">Admin</a>' : ''}`;
   who.innerHTML = `${esc(me.name)} · ${me.role === 'admin' ? 'school admin' : 'teacher'} <button id="signout">Sign out</button>`;
   document.getElementById('signout').onclick = async () => { await api('/api/logout', { method: 'POST', body: {} }); me = null; go('#/signin'); };
 }
@@ -195,11 +195,13 @@ async function filePage(path) {
   if (!st) for (const s of status.subjects) for (const u of s.units) for (const [k, v] of Object.entries(u.steps)) {
     if (path === `01_curriculum/${s.subject}/units/${u.unit}/${{ outline: '1_outline.md', sequence: '2_sequence.md', assessment: '3_assessment.md', rubric: '3_rubric.md' }[k]}`) st = v;
   }
+  if (!st) st = f.state;
   const checks = parseChecks(f.checks);
   // Built from the server's cleaned path, never from the address bar, and escaped.
   const unitMatch = String(f.file).match(/^01_curriculum\/([^/]+)\/units\/([^/]+)\//);
   const unitHref = unitMatch ? `#/unit/${encodeURIComponent(unitMatch[1])}/${encodeURIComponent(unitMatch[2])}` : '';
-  $app.innerHTML = `<div class="crumbs"><a href="#/">My classes</a> ›${unitMatch ? ` <a href="${esc(unitHref)}">the unit</a> ›` : ''}</div>
+  const isFeedback = String(f.file).startsWith('07_student_work/');
+  $app.innerHTML = `<div class="crumbs">${isFeedback ? '<a href="#/feedback">Feedback</a> ›' : `<a href="#/">My classes</a> ›${unitMatch ? ` <a href="${esc(unitHref)}">the unit</a> ›` : ''}`}</div>
     <h1>${esc(String(f.file).split('/').pop())}</h1><p>${stateBadge(st)}</p>
     ${checks.length ? `<h2>Checks</h2><div class="scroll"><table>${checks.map(c => `<tr><td class="${c.pass ? 'pass' : 'fail'}">${c.pass ? 'pass' : 'FAIL'}</td><td>${esc(c.check)}${c.pass || !c.why ? '' : `<br><span class="meta">${esc(c.why)}</span>`}</td></tr>`).join('')}</table></div>` : ''}
     <pre>${esc(String(f.text).replace(/^<!-- engine:.*-->\n?/m, ''))}</pre>
@@ -303,6 +305,83 @@ async function editFramework(subject) {
   box.scrollIntoView({ behavior: 'smooth' });
 }
 
+// ── feedback on student work ───────────────────────────────────────────────
+const FB_STATE = { 'no feedback': 'No feedback yet', draft: 'Draft: read it, then approve', approved: 'Approved',
+  'changed since approval': 'Changed since approval: approve again', 'out of date': 'Out of date: the task or rubric changed' };
+async function feedbackPage(sel) {
+  const s = await api('/api/feedback/settings');
+  if (!s.enabled) {
+    $app.innerHTML = `<h1>Feedback</h1>${msg(s.why)}${me.role === 'admin'
+      ? '<p>Turn it on in <a href="#/admin">Admin</a>: edit <b>student_work.md</b> after recording the school\'s policy on student data and AI.</p>' : '<p>Ask your school admin.</p>'}`;
+    return;
+  }
+  const units = await api('/api/feedback/units');
+  const ready = units.filter(u => u.ready);
+  const key = (u) => `${u.subject}/${u.unit}`;
+  const cur = ready.find(u => key(u) === sel) || ready[0];
+  $app.innerHTML = `<h1>Feedback</h1>
+    <div class="msg">Student codes only, like 7B-04: never names. Work is deleted after ${s.retentionDays} days. Only ${esc(s.providers.join(', ') || 'no provider')} may see it.</div>
+    ${ready.length ? '' : msg('No unit has an approved assessment and rubric yet. Feedback is written against them.', true)}
+    <div class="row"><div><label for="fu">Unit</label><select id="fu">${ready.map(u => `<option value="${esc(key(u))}"${u === cur ? ' selected' : ''}>${esc(u.subject)} · ${esc(u.grade)} · ${esc(u.topic)}</option>`).join('')}</select></div></div>
+    ${cur ? `<h2>Add a student's work</h2>
+    <div class="row"><div><label for="fc">Student code</label><input id="fc" placeholder="7B-04"></div>
+      <div><label for="ff">Or a text file</label><input id="ff" type="file" accept=".txt,.md"></div></div>
+    <label for="fw">The work</label><textarea id="fw" placeholder="Paste the student's work here. Leave their name out."></textarea>
+    <button id="fgo">Save and draft feedback</button><div id="fout"></div>
+    <h2>This unit</h2><div id="flist"></div>
+    <a class="file" id="fexp" href="/api/feedback/export?subject=${encodeURIComponent(cur.subject)}&unit=${encodeURIComponent(cur.unit)}">Export approved feedback (CSV)</a>` : ''}`;
+  if (!cur) return;
+  document.getElementById('fu').onchange = (e) => feedbackPage(e.target.value);
+  document.getElementById('ff').onchange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { document.getElementById('fw').value = String(r.result); if (!document.getElementById('fc').value) document.getElementById('fc').value = f.name.replace(/\.[^.]+$/, ''); };
+    r.readAsText(f);
+  };
+  const out = document.getElementById('fout');
+  const body = (extra) => ({ subject: cur.subject, unit: cur.unit, code: document.getElementById('fc').value.trim(), ...extra });
+  // Drafting sends the work to the allowed model. If the work may still hold a
+  // name, the engine refuses; the teacher reads the lines and confirms first.
+  const draftFor = async (code, extra = {}) => {
+    const req = { subject: cur.subject, unit: cur.unit, code, ...extra };
+    try { return await api('/api/feedback/draft', { method: 'POST', body: req }); } catch (e) {
+      if (!/may contain a name/.test(e.message)) throw e;
+      if (!confirm(`${e.message}
+
+OK only if none of these lines is a name.`)) throw new Error('Not drafted: remove the name from the work, then save it again.');
+      return api('/api/feedback/draft', { method: 'POST', body: { ...req, confirmed: true } });
+    }
+  };
+  const showList = async () => {
+    const items = await api(`/api/feedback?subject=${encodeURIComponent(cur.subject)}&unit=${encodeURIComponent(cur.unit)}`);
+    document.getElementById('flist').innerHTML = items.length
+      ? `<div class="scroll"><table><tr><th>Code</th><th>Feedback</th><th></th></tr>${items.map(i => `<tr><td>${esc(i.code)}</td>
+        <td>${esc(FB_STATE[i.state] || i.state)}${i.failedChecks ? ` <span class="fail">· ${i.failedChecks} check(s) failed</span>` : ''}</td>
+        <td>${i.feedback ? fileLink(i.feedback, 'Open') : ''} <button class="quiet" data-redo="${esc(i.code)}">Redo with notes</button></td></tr>`).join('')}</table></div>`
+      : msg('No work in this unit yet.');
+    document.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => {
+      const notes = prompt(`What should change in ${b.dataset.redo}'s feedback?`);
+      if (!notes) return;
+      busy(b, out, async () => {
+        await draftFor(b.dataset.redo, { feedback: notes });
+        out.innerHTML = msg(`Drafted ${b.dataset.redo} again. Read it before approving.`);
+        await showList();
+      }, 'Drafting…');
+    });
+  };
+  document.getElementById('fgo').onclick = (e) => busy(e.target, out, async () => {
+    const s1 = await api('/api/feedback/submit', { method: 'POST', body: body({ text: document.getElementById('fw').value }) });
+    const d = await draftFor(body({}).code);
+    out.innerHTML = msg([`Drafted feedback for ${d.file.split('/').slice(-2, -1)[0]}.`,
+      s1.removed.length ? `Removed from the work: ${s1.removed.join('; ')}.` : '',
+      ...s1.warnings, d.failed ? `${d.failed} check(s) failed: open it to see them.` : 'Every check passed. Read it, then approve it.'].filter(Boolean).join('\n'));
+    document.getElementById('fw').value = ''; document.getElementById('fc').value = '';
+    await showList();
+  }, 'Drafting…');
+  await showList();
+}
+
 // ── the classroom library ──────────────────────────────────────────────────
 const LIB_TYPES = '.pdf,.docx,.txt,.md,.html,.htm';
 async function libraryPage() {
@@ -389,6 +468,7 @@ async function route() {
     if (h === '/admin') return await adminPage();
     if (h === '/curriculum') return await curriculumPage();
     if (h === '/library') return await libraryPage();
+    if (h === '/feedback') return await feedbackPage();
     return await homePage();
   } catch (e) {
     if (me) $app.innerHTML = msg(e.message, true);

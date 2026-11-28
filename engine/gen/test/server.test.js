@@ -320,3 +320,113 @@ test('a body dropped part way still ends its request', async () => {
   req.emit('data', Buffer.alloc(40e6));
   await assert.rejects(Promise.race([done, new Promise((_, rej) => setTimeout(() => rej(new Error('still waiting')), 2000))]), /too large/);
 });
+
+// ── Student feedback ────────────────────────────────────────────────────────
+const FB_SUBJ = `fb_${RUN}`;
+const FB_UNIT = 'u1';
+const FB_DIR = `01_curriculum/${FB_SUBJ}/units/${FB_UNIT}`;
+fs.mkdirSync(path.join(TMP, FB_DIR), { recursive: true });
+fs.copyFileSync(path.join(__dirname, '..', 'practice', 'assessment.md'), path.join(TMP, FB_DIR, '3_assessment.md'));
+fs.copyFileSync(path.join(__dirname, '..', 'practice', 'rubric.md'), path.join(TMP, FB_DIR, '3_rubric.md'));
+const studentWork = (on) => fs.writeFileSync(path.join(TMP, '00_school', 'student_work.md'),
+  `# Student work\n\n| Setting | Value |\n|---|---|\n| Feedback on student work | ${on} |\n| Providers that may see student work | local |\n| Keep student work for (days) | 30 |\n`);
+const fbq = `subject=${FB_SUBJ}&unit=${FB_UNIT}`;
+const fbBody = (code, extra = {}) => ({ subject: FB_SUBJ, unit: FB_UNIT, code, text: 'The cart keeps a steady speed because the forces are balanced.', ...extra });
+test.after(async () => {
+  await DB.db().query('delete from approvals where file like $1', [`%${FB_SUBJ}%`]).catch(() => {});
+  await DB.db().query('delete from runs where target like $1', [`%${FB_SUBJ}%`]).catch(() => {});
+  await DB.db().query('delete from ai_calls where target like $1', [`%${FB_SUBJ}%`]).catch(() => {});
+});
+let fbReady = false;
+async function fbSetup() {
+  if (fbReady) return;
+  const kit = require('../lib/kit.js');
+  for (const f of ['3_assessment.md', '3_rubric.md']) await DB.approve(`${FB_DIR}/${f}`, kit.approvalHash(kit.read(`${FB_DIR}/${f}`)), 'T');
+  fbReady = true;
+}
+
+test('feedback is off until the admin turns it on', async () => {
+  await fbSetup();
+  studentWork('no');
+  const t = await join('teacher');
+  assert.equal((await call(pub, 'GET', '/api/feedback/settings', { cookie: t.cookie })).json.enabled, false);
+  const r = await call(pub, 'POST', '/api/feedback/submit', { cookie: t.cookie, body: fbBody('7B-01') });
+  assert.equal(r.status, 409);
+  assert.match(r.json.error, /turned on/);
+});
+
+test('a teacher submits and drafts, then approves and exports', async () => {
+  await fbSetup();
+  studentWork('yes');
+  const t = await join('teacher');
+  assert.equal((await call(pub, 'POST', '/api/feedback/submit', { cookie: t.cookie, body: fbBody('7B-11') })).status, 200);
+  const d = await call(pub, 'POST', '/api/feedback/draft', { cookie: t.cookie, body: fbBody('7B-11') });
+  assert.equal(d.status, 200, d.text);
+  assert.equal(d.json.failed, 0);
+  const list = (await call(pub, 'GET', `/api/feedback?${fbq}`, { cookie: t.cookie })).json;
+  assert.equal(list.find(i => i.code === '7B-11').state, 'draft');
+  assert.equal((await call(pub, 'POST', '/api/approve', { cookie: t.cookie, body: { file: d.json.file } })).status, 200);
+  const ex = await call(pub, 'GET', `/api/feedback/export?${fbq}`, { cookie: t.cookie });
+  assert.equal(ex.status, 200);
+  assert.match(ex.text, /^code,criterion,level,done well,next step/);
+  assert.match(ex.text, /\n7B-11,/);
+});
+
+test("a teacher sees only their own students' work", async () => {
+  await fbSetup();
+  studentWork('yes');
+  const owner = await join('teacher');
+  const other = await join('teacher');
+  const admin = await join('admin');
+  await call(pub, 'POST', '/api/feedback/submit', { cookie: owner.cookie, body: fbBody('7B-21') });
+  const d = (await call(pub, 'POST', '/api/feedback/draft', { cookie: owner.cookie, body: fbBody('7B-21') })).json;
+  assert.equal((await call(pub, 'GET', `/api/feedback?${fbq}`, { cookie: other.cookie })).json.some(i => i.code === '7B-21'), false);
+  assert.equal((await call(pub, 'GET', `/api/file?path=${encodeURIComponent(d.file)}`, { cookie: other.cookie })).status, 403);
+  assert.equal((await call(pub, 'GET', `/api/file?path=${encodeURIComponent(d.file)}`, { cookie: owner.cookie })).status, 200);
+  assert.equal((await call(pub, 'POST', '/api/approve', { cookie: other.cookie, body: { file: d.file } })).status, 403);
+  assert.equal((await call(pub, 'POST', '/api/feedback/draft', { cookie: other.cookie, body: fbBody('7B-21') })).status, 403);
+  const taken = await call(pub, 'POST', '/api/feedback/submit', { cookie: other.cookie, body: fbBody('7B-21') });
+  assert.equal(taken.status, 409);
+  assert.match(taken.json.error, /already used/);
+  assert.equal((await call(internal, 'POST', '/api/feedback/submit', { body: fbBody('7B-21', { by: 'n8n form' }) })).status, 409);
+  assert.equal((await call(pub, 'GET', `/api/file?path=${encodeURIComponent(d.file)}`, { cookie: owner.cookie })).status, 200);
+  const all = (await call(pub, 'GET', `/api/feedback?${fbq}`, { cookie: admin.cookie })).json;
+  assert.ok(all.some(i => i.code === '7B-21') && all.some(i => i.code === '7B-11'));
+});
+
+test('n8n can submit and draft, never export', async () => {
+  await fbSetup();
+  studentWork('yes');
+  assert.equal((await call(internal, 'POST', '/api/feedback/submit', { body: fbBody('7B-31', { by: 'n8n form' }) })).status, 200);
+  const d = await call(internal, 'POST', '/api/feedback/draft', { body: fbBody('7B-31') });
+  assert.equal(d.status, 200, d.text);
+  assert.equal((await call(internal, 'GET', `/api/feedback/export?${fbq}`)).status, 404);
+  assert.equal((await call(internal, 'POST', '/api/approve', { body: { file: d.json.file, by: 'x' } })).status, 403);
+  assert.equal((await call(internal, 'GET', `/api/file?path=${encodeURIComponent(d.json.file)}`)).status, 403);
+  // n8n can't draft work a teacher submitted.
+  assert.equal((await call(internal, 'POST', '/api/feedback/draft', { body: fbBody('7B-11') })).status, 403);
+});
+
+test('the command and the API list the same work', async () => {
+  await fbSetup();
+  studentWork('yes');
+  const admin = await join('admin');
+  const api = (await call(pub, 'GET', `/api/feedback?${fbq}`, { cookie: admin.cookie })).json;
+  const out = require('child_process').execFileSync('node', ['feedback.js', 'list', '--subject', FB_SUBJ, '--unit', FB_UNIT, '--json'],
+    { cwd: path.join(__dirname, '..'), env: { ...process.env, KIT_DIR: TMP }, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out), api);
+  assert.ok(api.length >= 3);
+});
+
+test("a file's page says whether it is a draft or approved, whatever kind of file it is", async () => {
+  await fbSetup();
+  studentWork('yes');
+  const t = await join('teacher');
+  await call(pub, 'POST', '/api/feedback/submit', { cookie: t.cookie, body: fbBody('7B-41') });
+  const d = (await call(pub, 'POST', '/api/feedback/draft', { cookie: t.cookie, body: fbBody('7B-41') })).json;
+  const before = (await call(pub, 'GET', `/api/file?path=${encodeURIComponent(d.file)}`, { cookie: t.cookie })).json;
+  assert.equal(before.state.state, 'draft');
+  await call(pub, 'POST', '/api/approve', { cookie: t.cookie, body: { file: d.file } });
+  const after = (await call(pub, 'GET', `/api/file?path=${encodeURIComponent(d.file)}`, { cookie: t.cookie })).json;
+  assert.equal(after.state.state, 'approved');
+});

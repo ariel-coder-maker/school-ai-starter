@@ -23,6 +23,11 @@ const { approve } = require('./approve.js');
 const { gather } = require('./status.js');
 const curriculum = require('./curriculum.js');
 const library = require('./lib/library.js');
+const feedback = require('./lib/feedback.js');
+const { stateOf } = require('./lib/state.js');
+const studentWork = require('./lib/student_work.js');
+
+const NOT_YOURS = "That student work isn't yours: only the teacher who submitted it, or the admin, can open it.";
 const { listSchoolFiles, saveSchoolFile } = require('./school.js');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -152,20 +157,52 @@ const ROUTES = [
     return { body: await library.remove({ id: row.id }) };
   } },
 
+  // Feedback on student work: off until the school turns it on. Each teacher
+  // sees and drafts only the work they submitted; the admin sees all. n8n can
+  // submit and draft its own submissions, never open, approve or export.
+  { method: 'GET', path: '/api/feedback/settings', internal: true, handler: () => ({ body: studentWork.settings() }) },
+  { method: 'GET', path: '/api/feedback/units', internal: true, handler: async () => ({ body: await feedback.units() }) },
+  { method: 'GET', path: '/api/feedback', handler: async ({ url, user }) =>
+    ({ body: await feedback.list({ subject: url.searchParams.get('subject'), unit: url.searchParams.get('unit'), byId: user.id, admin: user.role === 'admin' }) }) },
+  { method: 'POST', path: '/api/feedback/submit', internal: true, handler: async ({ user, body }) =>
+    ({ body: await feedback.submit({ subject: body.subject, unit: body.unit, code: body.code, text: body.text,
+      by: user ? user.name : viaN8n(body.by), byId: user ? user.id : null, admin: !!user && user.role === 'admin' }) }) },
+  { method: 'POST', path: '/api/feedback/draft', internal: true, handler: async ({ user, body, internal }) => {
+    const owner = feedback.ownerOf({ subject: body.subject, unit: body.unit, code: body.code });
+    const mine = internal ? owner === '-' : user.role === 'admin' || owner === String(user.id);
+    if (owner != null && !mine) return { status: 403, body: { error: NOT_YOURS } };
+    const r = await oneAtATime(() => feedback.draft({ subject: body.subject, unit: body.unit, code: body.code, feedback: body.feedback,
+      confirmed: !internal && body.confirmed === true, by: user ? user.name : viaN8n(body.by), byId: user ? user.id : null }));
+    return { body: { ...r, text: kit.read(r.file) } };
+  } },
+  { method: 'POST', path: '/api/feedback/batch', internal: true, handler: async ({ user, body }) =>
+    ({ body: await oneAtATime(() => feedback.batch({ subject: body.subject, unit: body.unit,
+      by: user ? user.name : viaN8n(body.by), byId: user ? user.id : null, admin: !!user && user.role === 'admin' })) }) },
+  { method: 'GET', path: '/api/feedback/export', handler: async ({ res, url, user }) => {
+    const r = await feedback.exportUnit({ subject: url.searchParams.get('subject'), unit: url.searchParams.get('unit'), byId: user.id, admin: user.role === 'admin' });
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+      'Content-Disposition': `attachment; filename="feedback_${String(url.searchParams.get('unit') || 'unit').replace(/[^a-z0-9_]/gi, '')}.csv"` });
+    res.end(r.csv);
+  } },
+  { method: 'POST', path: '/api/feedback/purge', admin: true, internal: true, handler: async () => ({ body: await feedback.purge({}) }) },
+
   { method: 'GET', path: '/api/status', internal: true, handler: async () => {
     const s = await gather();
     s.chain = s.chain.map(({ model, label, usable, why }) => ({ model, label, usable, why }));
     return { body: s };
   } },
   { method: 'GET', path: '/api/chain', handler: () => ({ body: models.chain() }) },
-  { method: 'GET', path: '/api/file', internal: true, handler: ({ url }) => {
+  { method: 'GET', path: '/api/file', internal: true, handler: async ({ url, user, internal }) => {
     const rel = kit.safeRel(url.searchParams.get('path'));
+    if (!feedback.mayOpen(rel, user, internal)) return { status: 403, body: { error: NOT_YOURS } };
     const text = kit.read(rel);
+    // Every file says whether it is a draft, approved or out of date.
     return text == null ? { status: 404, body: { error: 'not found' } }
-      : { body: { file: rel, text, checks: kit.read(rel.replace(/\.md$/, '.checks.md')) } };
+      : { body: { file: rel, text, checks: kit.read(rel.replace(/\.md$/, '.checks.md')), state: await stateOf(rel) } };
   } },
-  { method: 'GET', path: '/download', handler: ({ res, url }) => {
+  { method: 'GET', path: '/download', handler: ({ res, url, user }) => {
     const rel = kit.safeRel(url.searchParams.get('path'));
+    if (!feedback.mayOpen(rel, user, false)) return { status: 403, body: { error: NOT_YOURS } };
     if (!/\.(docx|pptx)$/.test(rel) || !kit.exists(rel)) return { status: 404, body: { error: 'not found' } };
     res.writeHead(200, {
       ...SECURITY_HEADERS,
@@ -182,6 +219,9 @@ const ROUTES = [
     return { body: { ...r, text: kit.read(r.file) } };
   } },
   { method: 'POST', path: '/api/approve', internal: true, handler: async ({ user, body, internal }) => {
+    // Feedback on student work is approved by the teacher who submitted it, in
+    // person: never through n8n.
+    if (!feedback.mayOpen(kit.safeRel(body.file), user, internal)) return { status: 403, body: { error: NOT_YOURS } };
     const by = internal ? (body.by ? `${body.by} (via n8n)` : null) : user.name;
     return { body: await oneAtATime(() => approve(body.file, by)) };
   } },
@@ -282,6 +322,12 @@ async function start() {
     const live = models.chain().filter(c => c.usable);
     console.log(live.length ? `AI models: ${live.map(c => c.model).join(' → ')}` : 'No AI key yet: see engine/PROVIDERS.md');
     startupNotes(await auth.countUsers('admin')).forEach(n => console.log(n));
+    // Student work past the school's retention period goes first: when the
+    // engine starts, and before every use of feedback.
+    try {
+      const p = await feedback.purge({});
+      if (p.deleted.length) console.log(`Deleted ${p.deleted.length} piece(s) of student work past the school's retention period.`);
+    } catch (e) { console.log(`Couldn't check student work for deletion: ${e.message}`); }
   });
   if (inner) s.internal.listen(inner, () => console.log(`Internal port for n8n: ${inner} (Docker network only)`));
 }

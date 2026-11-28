@@ -154,9 +154,36 @@ async function checkLimit() {
   }
 }
 
-async function callChain(req) {
+// only: a list of providers, the only ones that may be sent this request (the
+// school's list for student work). Nothing outside it is tried, not even when
+// every allowed provider fails. Practice mode sends nothing anywhere, so it is
+// always allowed. A "local" model the school named but didn't put in the chain
+// is used from LOCAL_AI_URL and LOCAL_AI_MODEL.
+function onlySteps(only) {
+  const allowed = new Set(only.map(s => String(s).trim().toLowerCase()).filter(Boolean));
+  const steps = chain().filter(s => s.provider === 'practice' || allowed.has(s.provider));
+  if (allowed.has('local') && !steps.some(s => s.provider === 'local') && process.env.ENGINE_PRACTICE !== '1') {
+    const model = String(process.env.LOCAL_AI_MODEL || '').trim();
+    const why = !process.env.LOCAL_AI_URL ? 'no address: set LOCAL_AI_URL in engine/.env'
+      : !model ? 'no model name: set LOCAL_AI_MODEL in engine/.env' : 'ready';
+    steps.push({ position: steps.length + 1, provider: 'local', label: PROVIDERS.local.label, model,
+      price: { in: 0, out: 0 }, usable: why === 'ready', why });
+  }
+  return { allowed, steps };
+}
+
+async function callChain(req, { only } = {}) {
   await checkLimit();
-  const steps = chain();
+  let steps = chain();
+  let allowedNote = '';
+  if (only) {
+    const o = onlySteps(only);
+    steps = o.steps;
+    allowedNote = `No provider the school allows for student work can answer (allowed in 00_school/student_work.md: ${[...o.allowed].join(', ') || 'none'}). `;
+    if (!steps.some(s => s.usable)) {
+      throw new Error(`${allowedNote}${steps.map(s => `${s.provider}: ${s.why}`).join('; ') || 'none of them is set up in engine/config/model_chain.json'}.`);
+    }
+  }
   const tried = [];
   const maxTokens = req.maxTokens || config().max_tokens || 32000;
   for (const step of steps) {
@@ -178,6 +205,7 @@ async function callChain(req) {
     }
   }
   const lines = tried.map(t => `  ${t.model}: ${t.skipped || t.failed}`).join('\n');
+  if (only) throw new Error(`${allowedNote}What each one said:\n${lines}\nNo other provider was tried: student work goes only where the school allows.`);
   throw new Error(`No AI model could answer. What each one said:\n${lines}\n`
     + 'Add a key to engine/.env (see engine/PROVIDERS.md), or set ENGINE_PRACTICE=1 to try the flow for free.');
 }

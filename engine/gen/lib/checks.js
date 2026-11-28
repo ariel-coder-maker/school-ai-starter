@@ -241,7 +241,46 @@ function framework(md) {
   return r;
 }
 
-const AUTO = { outline, sequence, assessment, lesson, worksheet, slides, rubric, order_list: orderList, framework };
+// Feedback on one student's work, against the task's approved rubric
+// (ctx.rubric) and the lines that looked like a name in the work (ctx.warnings).
+const CRITERION = /^##\s*Criterion\s+([A-Za-z][A-Za-z0-9]*)\b/gm;
+function feedbackChecks(md, ctx) {
+  const rubricMd = (ctx && ctx.rubric) || '';
+  const want = [...rubricMd.matchAll(CRITERION)].map(m => m[1]);
+  const text = String(md || '').replace(/<!--[\s\S]*?-->/g, '');
+  const parts = text.split(/^(?=##\s*Criterion\s)/m).slice(1);
+  const have = parts.map(p => (p.match(/^##\s*Criterion\s+([A-Za-z][A-Za-z0-9]*)/) || [])[1]);
+  const r = [];
+  const sameSet = want.length && want.length === have.length && want.every(c => have.includes(c));
+  r.push(sameSet ? ok('One section per criterion the task assesses')
+    : no('One section per criterion the task assesses', `the rubric assesses ${want.join(', ') || 'nothing yet'}; the feedback has ${have.join(', ') || 'no criterion sections'}`));
+  // One next step: a single "Next step:" line, not followed by a list.
+  const oneStep = (p) => {
+    const m = p.match(/^Next step:[^\n]*(?:\n(?![A-Z][a-z]+(?: [a-z]+)?:)[^\n]*)*/m);
+    return (p.match(/^Next step:/gm) || []).length === 1 && m && !/\n\s*(?:[-*•]|\d+[.)])\s+\S/.test(m[0]);
+  };
+  const incomplete = parts.filter(p => !/^Done well:\s*\S/m.test(p) || !/^Level:\s*\d+/m.test(p) || !oneStep(p))
+    .map(p => (p.match(/^##\s*Criterion\s+(\S+)/) || [])[1] || '?');
+  r.push(parts.length && !incomplete.length ? ok('Each criterion says what was done well, a level and one next step')
+    : no('Each criterion says what was done well, a level and one next step', incomplete.length
+      ? `missing "Done well:", "Level:" or exactly one "Next step:" in: ${incomplete.join(', ')}` : 'no criterion sections'));
+  // A level cell may be one number ("4") or a band ("7–8"): both ends count.
+  const scale = kit.tables(rubricMd).flatMap(t => t.rows.flatMap(row => (String(kit.col(row, 'Level') || '').match(/\d+/g) || []).map(Number)));
+  const lo = Math.min(...scale); const hi = Math.max(...scale);
+  const off = [...text.matchAll(/^Level:\s*(\d+)/gm)].map(m => Number(m[1])).filter(n => !scale.length || n < lo || n > hi);
+  r.push(scale.length && !off.length ? ok("Levels are on the rubric's scale")
+    : no("Levels are on the rubric's scale", scale.length ? `level(s) ${off.join(', ')} outside ${lo}–${hi}` : 'the rubric has no Level column'));
+  const flagged = ((ctx && ctx.warnings) || []).map(w => (w.match(/"([^"]+)"/) || [])[1]).filter(Boolean);
+  const named = /^\s*(name|student)\s*:/im.test(text) || flagged.some(n => text.includes(n));
+  r.push(named ? no('No names in the feedback', 'it has a "Name:" line, or a line from the work that looked like a name') : ok('No names in the feedback'));
+  // Feedback says what is there and what to do next; it never takes marks off.
+  const penalty = /\b(lose|lost|losing)\s+(a\s+)?marks?\b|\b(deduct|penali[sz]|minus)\w*|\bmarks?\s+(off|taken)\b|\btake[sn]?\s+(a\s+)?marks?\s+off\b/i;
+  r.push(penalty.test(text) ? no("Never takes marks off for what the task didn't ask", 'it talks about losing or deducting marks: say what is there, the level it fits, and one next step')
+    : ok("Never takes marks off for what the task didn't ask"));
+  return r;
+}
+
+const AUTO = { outline, sequence, assessment, lesson, worksheet, slides, rubric, order_list: orderList, framework, feedback: feedbackChecks };
 
 // IB words in an output that the school never wrote in its own files, in the
 // order they appear. A school that isn't IB must not be handed IB vocabulary.

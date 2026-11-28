@@ -1,0 +1,60 @@
+{
+  "name": "Student feedback (a folder)",
+  "id": "FeedbackBatchForm01",
+  "active": false,
+  "settings": { "executionOrder": "v1", "saveDataSuccessExecution": "none", "saveDataErrorExecution": "none", "saveManualExecutions": false, "saveExecutionProgress": false },
+  "nodes": [
+    {
+      "id": "af5b7d43-4e5a-4f6b-9273-5d6e7f8a9b01",
+      "name": "Batch form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [0, 0],
+      "webhookId": "student-feedback-batch",
+      "parameters": {
+        "formTitle": "Draft feedback on a folder of student work",
+        "formDescription": "Put each student's work in 07_student_work/inbox/<subject>/<unit>/, named by the student's code: 7B-04.md, 7B-05.docx… Then send this form. Each file is saved, drafted and taken out of the inbox. The teacher approves every piece on the teacher page.",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "Subject", "placeholder": "e.g. science", "requiredField": true },
+            { "fieldLabel": "Unit", "placeholder": "e.g. grade_7_t1_forces", "requiredField": true },
+            { "fieldLabel": "Your name", "requiredField": true }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "af5b7d43-4e5a-4f6b-9273-5d6e7f8a9b02",
+      "name": "Draft them all",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [260, 0],
+      "parameters": {
+        "method": "POST",
+        "url": "http://engine:3001/api/feedback/batch",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ subject: $json['Subject'], unit: $json['Unit'], by: $json['Your name'] }) }}",
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 3600000 }
+      }
+    },
+    {
+      "id": "af5b7d43-4e5a-4f6b-9273-5d6e7f8a9b03",
+      "name": "Show what was drafted",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [520, 0],
+      "webhookId": "student-feedback-batch-result",
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ (() => { const e = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); if ($json.error) return '<h2>Not done</h2><p>' + e($json.error) + '</p>'; return '<h2>Feedback drafted</h2><ul>' + ($json.results || []).map(r => '<li>' + e(r.code) + ': ' + (r.error ? 'not done. ' + e(r.error) : 'drafted' + (r.failed ? ', ' + e(r.failed) + ' check(s) failed' : '') + ((r.removed || []).length ? ' (a name line was removed)' : '')) + '</li>').join('') + '</ul><p>Read and approve each one on the teacher page.</p>'; })() }}"
+      }
+    }
+  ],
+  "connections": {
+    "Batch form": { "main": [[{ "node": "Draft them all", "type": "main", "index": 0 }]] },
+    "Draft them all": { "main": [[{ "node": "Show what was drafted", "type": "main", "index": 0 }]] }
+  }
+}

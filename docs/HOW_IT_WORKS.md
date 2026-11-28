@@ -79,6 +79,22 @@ One answer in setup (A8, "program") is the only switch.
   neutral, and a check fails any IB-only term in a non-IB school's work unless
   that school wrote the term in its own files.
 
+## Feedback on student work
+
+Off until the school turns it on, in `00_school/student_work.md`, after it has
+written down its policy on student data and AI. There the school also lists the
+only AI providers that may see student work (a model on the school's own
+computer is the safest), and how many days work is kept (30 to start).
+
+Students are codes, like `7B-04`, never names: a "Name:" line is removed, and a
+line that looks like a name is flagged for the teacher. For each criterion of
+the task's approved rubric, the AI drafts what was done well, the level it
+fits, and one next step, never taking marks off for something the task didn't
+ask. Each teacher sees only the work they submitted. The teacher reads and
+approves every piece before it is exported, and the work is deleted when the
+school's retention period ends. If every allowed provider fails, no other
+provider is tried.
+
 ## The classroom library
 
 The sources your school is licensed to use, in `02_sources/`, become a library

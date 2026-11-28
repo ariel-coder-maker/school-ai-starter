@@ -24,7 +24,7 @@ function write(rel, text) {
 
 // A path from outside (the teacher page) must stay inside the kit, and inside
 // the folders the engine writes to.
-const WRITABLE = ['01_curriculum/', '06_outputs/'];
+const WRITABLE = ['01_curriculum/', '06_outputs/', '07_student_work/'];
 function safeRel(rel) {
   const clean = path.posix.normalize(String(rel || '').replace(/\\/g, '/')).replace(/^\/+/, '');
   if (clean.startsWith('..') || !WRITABLE.some(w => clean.startsWith(w))) {

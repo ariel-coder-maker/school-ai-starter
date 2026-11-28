@@ -80,7 +80,10 @@ how the parts connect.
 - **Invent your criteria, standards or equipment.** These come from documents
   you give it. Anything it drafts stays `UNVERIFIED` until a person checks it,
   and nothing is assessed against an unverified framework.
-- **Hold student data.** No names, grades or reports, ever.
+- **Hold student names or reports.** Feedback on student work is off until
+  your school turns it on. Then work is anonymized (codes like `7B-04`, never
+  names), seen only by the AI providers your school lists, approved by the
+  teacher, and deleted after the number of days your school sets.
 - **Publish to students.** A person approves every step.
 - **Supply textbooks.** Use only the sources your school is licensed to use.
 

@@ -282,4 +282,4 @@ function selectPages(pages, budget = 120000) {
   return keep.sort((a, b) => a.i - b.i).map(s => s.p);
 }
 
-module.exports = { readSource, selectPages, textPages, htmlToText, isPrivate, fetchUrl, FILE_TYPES, MAX_BYTES };
+module.exports = { readSource, selectPages, textPages, decodeText, htmlToText, isPrivate, fetchUrl, FILE_TYPES, MAX_BYTES };

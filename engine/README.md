@@ -34,6 +34,8 @@ you through Docker, keys and the first run (`SETUP.md`, Step 3).
 | `gen/lib/` | Reading the kit folder, the database, the model chain, the checks |
 | `gen/practice/` | Worked examples, returned instead of AI answers when `ENGINE_PRACTICE=1` |
 | `workflows/teacher_form.json` | An n8n form that makes a step through the engine |
+| `gen/feedback.js`, `gen/lib/feedback.js`, `gen/lib/student_work.js` | Feedback on student work: off until `00_school/student_work.md` allows it; drafted only by the providers the school lists; approved, exported and deleted after the retention period |
+| `workflows/feedback_one.json`, `workflows/feedback_batch.json` | n8n forms that draft feedback on one student's work, or on a folder of it |
 | `workflows/library_add.json`, `workflows/library_search.json` | n8n forms that add a source to the library and search it, through the engine |
 | `test/practice_test.sh` | The whole engine end to end, in practice mode, in a throwaway copy |
 
@@ -81,6 +83,14 @@ docker compose -f engine/docker-compose.yml exec engine node library.js search "
 
 ```bash
 docker compose -f engine/docker-compose.yml exec engine node library.js reindex
+```
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node feedback.js batch --subject science --unit grade_7_t1_forces
+```
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node feedback.js purge
 ```
 
 To use the two library forms in n8n, import them like the teacher form

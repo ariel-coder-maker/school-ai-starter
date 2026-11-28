@@ -9,4 +9,5 @@
 | AI use by students | |
 | Lab and practical safety | |
 | Privacy | No student personal data in this folder, prompts or outputs (always on) |
+| Student work and AI | e.g. "AI drafts feedback on anonymized work; the teacher approves it" / "no AI on student work". The settings are in `student_work.md` |
 | Other | |

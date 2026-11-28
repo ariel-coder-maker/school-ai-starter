@@ -12,6 +12,13 @@ here (`00_school/`, `01_curriculum/`, `02_sources/`, `03_resources/`,
 examples and no AI cost, and first put the sample reader in the library:
 `node library.js reindex`.
 
+Feedback on student work is switched on for the sample school
+(`00_school/student_work.md`), with only a model on its own computer allowed.
+`student_work_samples/` holds three invented pieces of work, named by student
+code; to try it, copy them into `07_student_work/inbox/science/<unit>/` and run
+`node feedback.js batch`. One of them has a "Name:" line, to show it being
+removed.
+
 `02_sources/science/forces_reader.pdf` is a three-page reader written for this
 example, so the library has something to search and lessons have something to
 cite.

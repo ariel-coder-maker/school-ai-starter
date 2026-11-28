@@ -62,7 +62,7 @@ from a program pack when the school chose one in A8.
 | B4 | Unit shape: units per term or year, lessons per unit, and when summatives must be finished | A plan that does not fill exactly this shape is rejected, not patched | `calendar.md` | coordinator | all |
 | B5 | Assessment: criteria and grading scale *(e.g. A–F with percentages; levels 1–4; IGCSE 9–1)*. What must a rubric look like? | Every summative and rubric is built to this | `assessment.md` | coordinator | all |
 | B6 | Which planner platform, and which fields must every plan fill? *(Toddle, ManageBac, Atlas, Google Classroom, none; e.g. learning objectives, success criteria, differentiation)* | A planner with empty fields cannot be used. Lists exactly what to fill | `assessment.md` | coordinator | all |
-| B7 | Policies: homework, student devices, AI use, lab safety, privacy | Generated work follows them, e.g. no homework set for grades that don't get it | `policies.md` | school leader | all |
+| B7 | Policies: homework, student devices, AI use, lab safety, privacy. If the school wants AI-drafted feedback on student work: which providers may see that work (or only a model on your own computer), and how many days work is kept | Generated work follows them, e.g. no homework set for grades that don't get it. Feedback on student work stays off until this is answered | `policies.md`, `student_work.md` | school leader | all |
 | B8 | House style: reading level, tone, formatting, anything the AI must never do | Turns "it doesn't sound like us" into rules the checks can test | `house_style.md` | coordinator | all |
 | B9 | Who owns this layer and updates it each year? | A school layer nobody owns goes stale, and every plan built on it does too | `school_profile.md` | school leader | all |
 

@@ -16,6 +16,7 @@ engine/.env
 03_resources/*.md
 !03_resources/README.md
 06_outputs/*
+07_student_work/
 !06_outputs/README.md
 
 # Engine data

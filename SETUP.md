@@ -164,6 +164,12 @@ Ask A7 to B9. Then:
     examples or vocabulary to this school: their outputs are checked for it.
 - Write `school_profile.md`, `calendar.md`, `assessment.md`, `policies.md`,
   `house_style.md` and (if not written above) `program.md` from the templates in `00_school/_templates/`. Keep their words.
+- **Feedback on student work (B7)** is off unless the school asks for it. If
+  it does, write `00_school/student_work.md` from its template: yes, the
+  providers that may see student work (suggest `local`, a model on the school's
+  own computer, first; name any other provider only if the school has approved
+  it), and how many days work is kept (30 if they don't say). Students are
+  only ever codes like `7B-04`, never names.
 - **Check the calendar adds up**: terms × learning weeks × lessons per week
   should equal the lessons the units need (B4). If it doesn't, show the sum
   and ask which number is wrong. Don't adjust it yourself.

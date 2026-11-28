@@ -21,7 +21,7 @@ few cents.
 | **Google Gemini** | `GEMINI_API_KEY` | aistudio.google.com → *Get API key* | `gemini-flash-latest` | $0.50 / $3.00 | Has a free tier with lower limits. The name always points at Google's current Flash model |
 | **OpenAI** | `OPENAI_API_KEY`, `OPENAI_MODEL` | platform.openai.com → *API keys* | the model you choose | set it in `model_chain.json` | Add the model's price to `config/model_chain.json` so costs are logged correctly |
 | **OpenRouter** | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | openrouter.ai → *Keys* | the model you choose | set it in `model_chain.json` | One key, many models |
-| **A model on your own computer** | `LOCAL_AI_URL` (and `LOCAL_AI_KEY` only if your server asks for one) | none: you run it (Ollama, LM Studio, vLLM) | the model you run | free | Nothing leaves your school. Not in the chain until you add it. From the engine's container, a model on the same computer is usually at `http://host.docker.internal:11434/v1` (Ollama) |
+| **A model on your own computer** | `LOCAL_AI_URL`, `LOCAL_AI_MODEL` (and `LOCAL_AI_KEY` only if your server asks for one) | none: you run it (Ollama, LM Studio, vLLM) | the model you run | free | Nothing leaves your school. Not in the general chain until you add a line for it; for feedback on student work it is used whenever `00_school/student_work.md` lists `local`. From the engine's container, a model on the same computer is usually at `http://host.docker.internal:11434/v1` (Ollama; on Linux, also add `extra_hosts: ["host.docker.internal:host-gateway"]` to the engine in `docker-compose.yml`) |
 
 ## Optional: library search by meaning (embeddings)
 

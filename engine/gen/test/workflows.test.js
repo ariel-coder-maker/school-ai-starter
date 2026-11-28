@@ -15,7 +15,7 @@ const routeFor = (method, pathname) => ROUTES.find(r => r.method === method && r
   && (typeof r.path === 'string' ? r.path === pathname : r.path.test(pathname)));
 
 test('the workflows are there', () => {
-  for (const f of ['teacher_form.json', 'library_add.json', 'library_search.json']) assert.ok(FILES.includes(f), f);
+  for (const f of ['teacher_form.json', 'library_add.json', 'library_search.json', 'feedback_one.json', 'feedback_batch.json']) assert.ok(FILES.includes(f), f);
 });
 
 for (const file of FILES) {
@@ -34,3 +34,13 @@ for (const file of FILES) {
     }
   });
 }
+
+test('the feedback forms keep no copy of student work in n8n', () => {
+  for (const file of ['feedback_one.json', 'feedback_batch.json']) {
+    const w = JSON.parse(fs.readFileSync(path.join(DIR, file), 'utf8'));
+    assert.equal(w.settings.saveDataSuccessExecution, 'none', file);
+    assert.equal(w.settings.saveDataErrorExecution, 'none', file);
+    assert.equal(w.settings.saveManualExecutions, false, file);
+    assert.equal(w.settings.saveExecutionProgress, false, file);
+  }
+});

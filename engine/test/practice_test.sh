@@ -178,6 +178,61 @@ CMD=$(E node library.js search ferry --subject science --json 2>&1)
 API=$(docker exec ${P}-n8n-1 wget -qO- 'http://engine:3001/api/library/search?q=ferry&subject=science' 2>&1)
 expect "the command and n8n's port give the same search" "^same$"                    python3 -c 'import json,sys; print("same" if json.loads(sys.argv[1]) == json.loads(sys.argv[2]) else "different")' "$CMD" "$API"
 
+echo "Student feedback"
+SW="$T/00_school/student_work.md"
+cp "$SW" "$T/student_work.sample"
+printf '# Student work\n\n| Setting | Value |\n|---|---|\n| Feedback on student work | no |\n' > "$SW"
+expect "feedback is refused while it is switched off" "isn't turned on"              E node feedback.js batch $U
+cp "$T/student_work.sample" "$SW"
+# Earlier sections changed the outline on purpose, so the unit is rebuilt and
+# approved step by step before feedback can be written against it.
+E node approve.js $D/1_outline.md --by "Test Teacher" >/dev/null 2>&1
+for step in sequence assessment rubric; do
+  E node step.js $step $U >/dev/null 2>&1
+  F=$D/$( [ $step = sequence ] && echo 2_sequence || ([ $step = assessment ] && echo 3_assessment || echo 3_rubric) ).md
+  [ $step = rubric ] || E node approve.js $F --by "Test Teacher" >/dev/null 2>&1
+done
+expect "the rubric approved, so feedback can be drafted" "Approved"                  E node approve.js $D/3_rubric.md --by "Test Teacher"
+INBOX="$T/07_student_work/inbox/science/grade_7_t1_forces"
+mkdir -p "$INBOX" && cp "$KIT/examples/sample_school/student_work_samples/"*.md "$INBOX/"
+FB=$(E node feedback.js batch $U 2>&1)
+expect "three pieces of work drafted"                "^3$"                          sh -c 'printf "%s\n" "$1" | grep -c ": drafted" || true' _ "$FB"
+expect "the name line was removed"                   "7B-01: drafted.*name line was removed" echo "$FB"
+expect "every draft passed its checks"               "^0$"                          sh -c 'printf "%s\n" "$1" | grep -c "check(s) failed" || true' _ "$FB"
+expect "no name reached the saved work"              "^0$"                          sh -c "grep -c 'Sample Student' '$T/07_student_work/science/grade_7_t1_forces/7B-01/work.md' || true"
+expect "the inbox is empty once saved"               "^0$"                          sh -c "ls '$INBOX' | wc -l"
+F2=07_student_work/science/grade_7_t1_forces/7B-02/feedback.md
+expect "a teacher approves one piece"                "Approved"                     E node approve.js $F2 --by "Test Teacher"
+expect "export holds only the approved piece"        "1 approved piece"             E node feedback.js export $U
+expect "the export has its rows"                     "^7B-02,"                      E node feedback.js export $U
+expect "and leaves no copy in 07_student_work"       "^none$"                       sh -c "ls '$T/07_student_work/science/grade_7_t1_forces/' | grep -q export && echo kept || echo none"
+expect "n8n imports the one-student form"            "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/feedback_one.json
+expect "n8n imports the folder form"                 "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/feedback_batch.json
+expect "n8n publishes the one-student form"          "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=FeedbackOneForm01
+expect "n8n publishes the folder form"               "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=FeedbackBatchForm01
+docker restart ${P}-n8n-1 >/dev/null
+for i in $(seq 1 60); do docker logs ${P}-n8n-1 2>&1 | grep -q 'Activated workflow "Student feedback (a folder)' && break; sleep 2; done
+for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5690/form/student-feedback | grep -q 200 && break; sleep 2; done
+# n8n answers a form only once its webhook is registered after the restart:
+# send again until it hands back the address of the result page.
+formpost() { local f=$1; shift; local r=""; for i in $(seq 1 30); do r=$(curl -s -X POST "http://127.0.0.1:5690/form/$f" "$@"); echo "$r" | grep -q formWaitingUrl && break; sleep 2; done; echo "$r" | grep -oE '"formWaitingUrl":"[^"]*"' | cut -d'"' -f4; }
+# The result page shows n8n's "waiting" page until the work is done.
+resultpage() { local p=""; for i in $(seq 1 60); do p=$(curl -s --max-time 30 "${1/localhost/127.0.0.1}"); echo "$p" | grep -q '<h2>' && break; sleep 2; done; echo "$p"; }
+WAIT=$(formpost student-feedback -F 'field-0=science' -F 'field-1=grade_7_t1_forces' -F 'field-2=7B-09' \
+  -F 'field-3=The forces on the cart are balanced, so its speed stays the same.' -F 'field-4=Form Teacher')
+expect "the one-student form drafts feedback"        "Feedback · 7B-09"             resultpage "$WAIT"
+cp "$KIT/examples/sample_school/student_work_samples/7B-03.md" "$INBOX/7B-08.md"
+WAIT=$(formpost student-feedback-batch -F 'field-0=science' -F 'field-1=grade_7_t1_forces' -F 'field-2=Form Teacher')
+expect "the folder form drafts what is in the inbox"  "7B-08: drafted"               resultpage "$WAIT"
+expect "n8n can't export feedback"                   "^404$"                        docker exec ${P}-n8n-1 sh -c "wget -S -qO- 'http://engine:3001/api/feedback/export?subject=science&unit=grade_7_t1_forces' 2>&1 | grep -oE 'HTTP/1.1 [0-9]+' | grep -oE '[0-9]+$'"
+CMD=$(E node feedback.js list $U --json 2>&1)
+API=$(curl -s -b "$J1" "$TP/api/feedback?subject=science&unit=grade_7_t1_forces")
+expect "the command and the admin's page list the same work" "^same$"               python3 -c 'import json,sys; print("same" if json.loads(sys.argv[1]) == json.loads(sys.argv[2]) else "different")' "$CMD" "$API"
+OLD="$T/07_student_work/science/grade_7_t1_forces/7B-03/work.md"
+sed -i "s/added=[0-9-]*/added=2000-01-01/" "$OLD"
+expect "work past the retention period is deleted"   "7B-03"                        E node feedback.js purge
+expect "and is really gone"                          "^gone$"                       sh -c "[ -e '$OLD' ] && echo still-there || echo gone"
+
 # --- Phase 2: program packs, the loader, and keeping IB out of the way ---
 echo "Isolation and the loader (general school)"
 expect "no IB term reaches a general school's outline"  "pass  No IB-only terms"        E node check.js $D/1_outline.md --kind outline --subject science
