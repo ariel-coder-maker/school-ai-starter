@@ -280,7 +280,75 @@ function feedbackChecks(md, ctx) {
   return r;
 }
 
-const AUTO = { outline, sequence, assessment, lesson, worksheet, slides, rubric, order_list: orderList, framework, feedback: feedbackChecks };
+// The text under a "## Heading", up to the next "## " heading.
+function sectionText(md, heading) {
+  const text = String(md || '').replace(/<!--[\s\S]*?-->/g, '');
+  const m = text.match(new RegExp(`^##\\s*${heading}[^\\n]*\\n([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, 'mi'));
+  return m ? m[1].trim() : null;
+}
+// A part that is missing, or there but empty.
+const missingParts = (md, parts) => parts.filter(p => !sectionText(md, p));
+const minutes = (v) => Number(String(v).replace(/[^\d.]/g, '')) || 0;
+
+// Is this item really listed in that 03_resources/ file? One of the item's
+// words appears in it ("Meter rulers" → "meter" or "ruler").
+function inResources(file, item) {
+  if (!/^03_resources\/[\w./-]+$/.test(file) || file.includes('..')) return false;
+  const text = (kit.read(file) || '').toLowerCase();
+  if (!text) return false;
+  const words = String(item).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 3).map(w => (w.length > 3 ? w.replace(/s$/, '') : w));
+  return words.some(w => text.includes(w));
+}
+
+// Teacher notes: every part, and one row per section of the approved lesson
+// (ctx.lesson) with the same number and minutes.
+function notesChecks(md, ctx) {
+  const r = [];
+  const gone = missingParts(md, ['Before the lesson', 'Section by section', 'Questions students may ask', 'If time runs short']);
+  r.push(gone.length ? no('Has every part of the teacher notes', `missing or empty: ${gone.join(', ')}`) : ok('Has every part of the teacher notes'));
+  const plan = ctx && ctx.lesson ? kit.tableWith(ctx.lesson, '#', 'Section', 'Minutes') : null;
+  const notes = kit.tableWith(md, '#', 'Section', 'Minutes');
+  const NAME = 'One row for each section of the lesson, with the same minutes';
+  if (!(ctx && ctx.lesson)) r.push(no(NAME, 'the lesson plan was not given, so the notes could not be compared with it'));
+  else if (!plan) r.push(no(NAME, 'the lesson has no Plan table with #, Section and Minutes'));
+  else if (!notes) r.push(no(NAME, 'no "Section by section" table with #, Section and Minutes'));
+  else {
+    const key = (t) => t.rows.map(row => `${String(kit.col(row, '#')).trim()}:${minutes(kit.col(row, 'Minutes'))}`).join(' ');
+    r.push(key(plan) === key(notes) ? ok(NAME)
+      : no(NAME, `the lesson has ${plan.rows.length} section(s) (${key(plan)}); the notes have ${notes.rows.length} (${key(notes)})`));
+  }
+  return r;
+}
+
+// The practical set-up sheet: every part, real materials, safety, and when.
+function setupChecks(md) {
+  const r = [];
+  const gone = missingParts(md, ['Materials', 'Stations', 'Set-up steps', 'Clean-up', 'Safety and first aid']);
+  r.push(gone.length ? no('Has every part of the set-up sheet', `missing or empty: ${gone.join(', ')}`) : ok('Has every part of the set-up sheet'));
+  const t = kit.tableWith(md, 'Item', 'Quantity', 'From');
+  const NAME = 'Every material has a quantity, and comes from 03_resources/ or is marked ORDER';
+  // ORDER, or a 03_resources/ file that really lists the item; a note after it is fine.
+  const problem = (row) => {
+    const item = kit.col(row, 'Item') || '?';
+    const from = String(kit.col(row, 'From') || '').replace(/`/g, '').trim();
+    if (!String(kit.col(row, 'Quantity') || '').trim()) return `${item}: no quantity`;
+    if (/^ORDER\b/i.test(from)) return null;
+    const file = (from.match(/^03_resources\/[^\s()]+/) || [])[0];
+    if (!file) return `${item}: say which 03_resources/ file has it, or mark it ORDER`;
+    return inResources(file, item) ? null : `${item}: not found in ${file}, so mark it ORDER`;
+  };
+  const bad = t ? t.rows.map(problem).filter(Boolean) : [];
+  r.push(!t || !t.rows.length ? no(NAME, 'no Materials table with Item, Quantity and From')
+    : bad.length ? no(NAME, bad.join('; ')) : ok(NAME));
+  const safety = sectionText(md, 'Safety and first aid');
+  r.push(!safety ? no('Says what to do for safety and first aid', 'the Safety and first aid section is empty')
+    : /^(none|n\/?a|nothing)\b/i.test(safety) ? no('Says what to do for safety and first aid', `it says "${safety.slice(0, 40)}": every practical names its hazards and what to do if someone is hurt`)
+      : ok('Says what to do for safety and first aid'));
+  r.push(/^Prepare by:\s*\S/m.test(md) ? ok('Says when to prepare it') : no('Says when to prepare it', 'no "Prepare by:" line'));
+  return r;
+}
+
+const AUTO = { outline, sequence, assessment, lesson, worksheet, slides, rubric, order_list: orderList, framework, feedback: feedbackChecks, notes: notesChecks, setup: setupChecks };
 
 // IB words in an output that the school never wrote in its own files, in the
 // order they appear. A school that isn't IB must not be handed IB vocabulary.

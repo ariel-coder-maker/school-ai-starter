@@ -90,6 +90,20 @@ re-enabling, and one-use password reset links. The school always keeps one
 admin who can sign in. Three n8n jobs run on their own: the Monday report, the
 nightly backup, and clearing expired student work.
 
+## Teacher notes, set-up sheets and the planner
+
+From an approved lesson, the kit makes **teacher notes** (what to prepare,
+what to say and watch for in each section, with the lesson's own timings, and
+what to cut if time runs short) and, when the lesson has a practical, a
+**set-up sheet** for whoever gets the room ready: every material with its
+quantity and where it comes from (`03_resources/`, or marked ORDER), the
+stations, set-up and clean-up, safety and first aid, and when to prepare it.
+
+**Export to planner** puts an approved unit outline or lesson into exactly the
+fields your planner asks for (B6 in `00_school/assessment.md`), in that order,
+to copy one by one or download as a spreadsheet. It copies the approved words
+and never fills a missing field from another one: a missing field is named.
+
 ## Feedback on student work
 
 Off until the school turns it on, in `00_school/student_work.md`, after it has

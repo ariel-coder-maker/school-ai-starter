@@ -277,4 +277,4 @@ async function units() {
   return out;
 }
 
-module.exports = { submit, draft, list, exportUnit, purge, batch, units, mayOpen, ownerOf, normalizeFeedback, ROOT };
+module.exports = { csvCell, submit, draft, list, exportUnit, purge, batch, units, mayOpen, ownerOf, normalizeFeedback, ROOT };

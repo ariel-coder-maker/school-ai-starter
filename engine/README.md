@@ -33,7 +33,8 @@ you through Docker, keys and the first run (`SETUP.md`, Step 3).
 | `test/publish_audit.py` | Scans every file and commit for keys, emails and school data before anything is published |
 | `gen/lib/` | Reading the kit folder, the database, the model chain, the checks |
 | `gen/practice/` | Worked examples, returned instead of AI answers when `ENGINE_PRACTICE=1` |
-| `workflows/teacher_form.json` | An n8n form that makes a step through the engine |
+| `workflows/teacher_form.json` | An n8n form that makes a step through the engine, teacher notes and set-up sheets included |
+| `gen/export.js`, `gen/lib/planner.js`, `workflows/export_planner.json` | Export to planner: an approved unit outline or lesson as exactly the fields B6 lists, as text to copy or a CSV; from the command line, the file page or an n8n form |
 | `gen/feedback.js`, `gen/lib/feedback.js`, `gen/lib/student_work.js` | Feedback on student work: off until `00_school/student_work.md` allows it; drafted only by the providers the school lists; approved, exported and deleted after the retention period |
 | `workflows/feedback_one.json`, `workflows/feedback_batch.json` | n8n forms that draft feedback on one student's work, or on a folder of it |
 | `gen/admin.js`, `gen/lib/admin.js`, `gen/lib/backup.js` | Health at a glance, model checks (never showing keys), the weekly report, and database backups and restore |
@@ -99,20 +100,32 @@ docker compose -f engine/docker-compose.yml exec engine node feedback.js purge
 docker compose -f engine/docker-compose.yml exec engine node admin.js health
 ```
 
+```bash
+docker compose -f engine/docker-compose.yml exec engine node step.js notes --subject science --unit grade_7_t1_forces --lesson 3
+```
+
+```bash
+docker compose -f engine/docker-compose.yml exec engine node export.js 06_outputs/shared/science_grade_7_t1_forces/L03_lesson.md --csv
+```
+
 The three scheduled jobs are n8n workflows: import each one like the forms,
 then publish it (`n8n publish:workflow --id=WeeklyReport01`, `NightlyBackup01`,
 `ClearStudentWork01`) and restart n8n.
 
 To use the two library forms in n8n, import them like the teacher form
 (`n8n import:workflow --input=/workflows/library_add.json`, then
-`library_search.json`), publish them, and restart n8n.
+`library_search.json`), publish them, and restart n8n. The export form,
+`export_planner.json` (`ExportPlannerForm01`), is imported the same way.
 
 Most people never need these: the teacher page does the same.
 
 ## The rules it enforces
 
 - **Steps in order.** Outline → sequence → assessment, then lessons, then
-  worksheets and slides. Each waits for the steps it builds on to be approved.
+  worksheets, slides, teacher notes and set-up sheets. Each waits for the steps
+  it builds on to be approved. A lesson with no practical gets no set-up sheet.
+- **Only approved work goes to the planner,** in exactly B6's fields; a field
+  the file doesn't have is left blank and named, never filled from another.
 - **An approval covers one exact version**, and what it was built on. Change
   an approved file, and everything built on it, however far down, reads
   *out of date* and can't be approved until it's remade.

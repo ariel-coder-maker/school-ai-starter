@@ -432,6 +432,64 @@ test("a file's page says whether it is a draft or approved, whatever kind of fil
   assert.equal(after.state.state, 'approved');
 });
 
+// ── Planner export ──────────────────────────────────────────────────────────
+test('a teacher exports an approved lesson as CSV and as text', async () => {
+  fs.copyFileSync(path.join(REAL_KIT, 'examples', 'sample_school', '00_school', 'assessment.md'), path.join(TMP, '00_school', 'assessment.md'));
+  const kit = require('../lib/kit.js');
+  const rel = `06_outputs/t/science_${RUN}/L03_lesson.md`;
+  const md = fs.readFileSync(path.join(__dirname, '..', 'practice', 'lesson.md'), 'utf8');
+  kit.write(rel, md);
+  const t = await join('teacher');
+  const q = `/api/export?path=${encodeURIComponent(rel)}`;
+  assert.equal((await call(pub, 'GET', `${q}&format=text`, { cookie: t.cookie })).status, 409, 'a draft is refused');
+  await DB.approve(rel, kit.approvalHash(md), 'T');
+  const text = await call(pub, 'GET', `${q}&format=text`, { cookie: t.cookie });
+  assert.equal(text.status, 200, text.text);
+  assert.equal(text.json.kind, 'lesson');
+  assert.match(text.json.text, /^objective\n\n/);
+  const res = await fetch(`${pub}${q}&format=csv`, { headers: { Cookie: t.cookie } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /text\/csv/);
+  assert.match(res.headers.get('content-disposition'), /attachment; filename="L03_lesson_planner\.csv"/);
+  assert.match(await res.text(), /^field,value\nobjective,/);
+  const viaN8n = await call(internal, 'GET', `${q}&format=text`);
+  assert.equal(viaN8n.status, 200, 'n8n can export for its form');
+  // n8n's form sends the fields; the engine makes the path, as it does for every step.
+  fs.mkdirSync(path.join(TMP, '01_curriculum', 'science'), { recursive: true });
+  const byFields = await call(internal, 'GET', `/api/export?subject=science&unit=${RUN}&lesson=3&teacher=T&format=text`);
+  assert.equal(byFields.status, 200, byFields.text);
+  assert.equal(byFields.json.file, rel);
+  assert.equal((await call(pub, 'GET', `/api/export?subject=science&unit=${RUN}&lesson=3&teacher=someone_else&format=text`, { cookie: t.cookie })).status, 409,
+    "on the teacher port it is always the signed-in teacher's own folder");
+  await DB.db().query('delete from approvals where file = $1', [rel]);
+});
+
+test("a lesson's page says which lesson it is, whether it has a practical, and whether it can be exported", async () => {
+  const kit = require('../lib/kit.js');
+  fs.mkdirSync(path.join(TMP, '01_curriculum', 'science'), { recursive: true });
+  const md = fs.readFileSync(path.join(__dirname, '..', 'practice', 'lesson.md'), 'utf8');
+  const rel = `06_outputs/t/science_${RUN}_u/L05_lesson.md`;
+  kit.write(rel, md);
+  kit.write(rel.replace('L05', 'L06'), md.replace(/## Equipment and set-up\n[^\n]+/, '## Equipment and set-up\nNone.'));
+  const t = await join('teacher');
+  const page = async (p) => (await call(pub, 'GET', `/api/file?path=${encodeURIComponent(p)}`, { cookie: t.cookie })).json;
+  const a = await page(rel);
+  assert.deepEqual(a.lesson, { subject: 'science', unit: `${RUN.toLowerCase()}_u`, lesson: 5, practical: true });
+  assert.equal(a.exportable, true);
+  assert.equal((await page(rel.replace('L05', 'L06'))).lesson.practical, false);
+  kit.write(rel.replace('_lesson', '_worksheet'), '# W\n');
+  const w = await page(rel.replace('_lesson', '_worksheet'));
+  assert.equal(w.lesson, null);
+  assert.equal(w.exportable, false);
+});
+
+test('export never opens student work', async () => {
+  const t = await join('admin');
+  const r = await call(pub, 'GET', `/api/export?path=${encodeURIComponent('07_student_work/science/u/7B-41/work.md')}`, { cookie: t.cookie });
+  assert.equal(r.status, 403);
+  assert.equal((await call(internal, 'GET', `/api/export?path=${encodeURIComponent('07_student_work/science/u/7B-41/work.md')}`)).status, 403);
+});
+
 // ── People ──────────────────────────────────────────────────────────────────
 test('only the admin manages people', async () => {
   const t = await join('teacher');

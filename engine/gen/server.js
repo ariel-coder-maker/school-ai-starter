@@ -18,7 +18,7 @@ const kit = require('./lib/kit.js');
 const DB = require('./lib/db.js');
 const models = require('./lib/models.js');
 const auth = require('./lib/auth.js');
-const { build, Refused } = require('./step.js');
+const { build, Refused, hasPractical, unitPaths } = require('./step.js');
 const { approve } = require('./approve.js');
 const { gather } = require('./status.js');
 const curriculum = require('./curriculum.js');
@@ -27,9 +27,20 @@ const adminLib = require('./lib/admin.js');
 const backup = require('./lib/backup.js');
 const feedback = require('./lib/feedback.js');
 const { stateOf } = require('./lib/state.js');
+const planner = require('./lib/planner.js');
 const studentWork = require('./lib/student_work.js');
 
 const NOT_YOURS = "That student work isn't yours: only the teacher who submitted it, or the admin, can open it.";
+
+// A lesson plan's subject, unit and number, read from its path
+// (06_outputs/<teacher>/<subject>_<unit>/Lnn_lesson.md), and whether it has a
+// practical. Anything else is null.
+function lessonOf(rel, text) {
+  const m = String(rel).match(/^06_outputs\/[^/]+\/([^/]+)\/L(\d+)_lesson\.md$/);
+  if (!m) return null;
+  const subject = kit.subjects().filter(s => m[1].startsWith(`${s}_`)).sort((a, b) => b.length - a.length)[0];
+  return subject ? { subject, unit: m[1].slice(subject.length + 1), lesson: Number(m[2]), practical: hasPractical(text) } : null;
+}
 const { listSchoolFiles, saveSchoolFile } = require('./school.js');
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -229,7 +240,29 @@ const ROUTES = [
     const text = kit.read(rel);
     // Every file says whether it is a draft, approved or out of date.
     return text == null ? { status: 404, body: { error: 'not found' } }
-      : { body: { file: rel, text, checks: kit.read(rel.replace(/\.md$/, '.checks.md')), state: await stateOf(rel) } };
+      : { body: { file: rel, text, checks: kit.read(rel.replace(/\.md$/, '.checks.md')), state: await stateOf(rel),
+        lesson: lessonOf(rel, text), exportable: /(^01_curriculum\/.*\/1_outline|^06_outputs\/.*_lesson)\.md$/.test(rel) } };
+  } },
+  // An approved unit or lesson as the school's planner fields. Signed in, or
+  // n8n's form; never student work. Give the path, or the subject, unit (and
+  // lesson) and teacher: the engine makes the path as it does for every step,
+  // and on the teacher port it is always the signed-in teacher's own folder.
+  { method: 'GET', path: '/api/export', internal: true, handler: async ({ res, url, user, internal }) => {
+    const q = (k) => String(url.searchParams.get(k) || '').trim();
+    let raw = q('path').replace(/\\/g, '/').replace(/^\/+/, '');
+    if (!raw && q('subject') && q('unit')) {
+      const p = unitPaths({ subject: q('subject'), unit: q('unit'), lesson: q('lesson') || undefined, teacher: user ? user.folder : q('teacher') });
+      raw = q('lesson') ? p.lesson : p.outline;
+    }
+    if (raw.startsWith(`${feedback.ROOT}/`) || !feedback.mayOpen(raw, user, internal)) return { status: 403, body: { error: NOT_YOURS } };
+    const r = await planner.exportFile(raw);
+    if (url.searchParams.get('format') !== 'csv') {
+      const { csv, ...rest } = r;
+      return { body: rest };
+    }
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+      'Content-Disposition': `attachment; filename="${r.name.replace(/[^A-Za-z0-9_]/g, '')}.csv"` });
+    res.end(r.csv);
   } },
   { method: 'GET', path: '/download', handler: ({ res, url, user }) => {
     const rel = kit.safeRel(url.searchParams.get('path'));

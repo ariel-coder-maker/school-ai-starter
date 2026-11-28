@@ -190,7 +190,7 @@ async function unitPage(subject, unit) {
     <h2>Lessons</h2>
     ${lessons.length ? `<div class="scroll"><table>${lessons.map(l => `<tr><td>${fileLink(l.file)}</td><td>${stateBadge(l)}</td></tr>`).join('')}</table></div>` : '<p class="meta">No lessons yet.</p>'}
     <div class="row"><div><label for="ln">Lesson number</label><input id="ln" inputmode="numeric" placeholder="3"></div>
-      <button data-lesson="lesson">Make the lesson plan</button><button class="quiet" data-lesson="worksheet">Worksheet</button><button class="quiet" data-lesson="slides">Slides</button></div>
+      <button data-lesson="lesson">Make the lesson plan</button><button class="quiet" data-lesson="worksheet">Worksheet</button><button class="quiet" data-lesson="slides">Slides</button><button class="quiet" data-lesson="notes">Teacher notes</button><button class="quiet" data-lesson="setup">Set-up sheet</button></div>
     <p class="hint">Each step waits until the steps it builds on are approved.</p><div id="out2"></div>`;
   document.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => busy(b, document.getElementById('out'), async () => {
     const r = await api('/api/step', { method: 'POST', body: { kind: b.dataset.kind, subject, unit, feedback: document.getElementById('fb').value.trim() || undefined } });
@@ -223,7 +223,24 @@ async function filePage(path) {
     ${checks.length ? `<h2>Checks</h2><div class="scroll"><table>${checks.map(c => `<tr><td class="${c.pass ? 'pass' : 'fail'}">${c.pass ? 'pass' : 'FAIL'}</td><td>${esc(c.check)}${c.pass || !c.why ? '' : `<br><span class="meta">${esc(c.why)}</span>`}</td></tr>`).join('')}</table></div>` : ''}
     <pre>${esc(String(f.text).replace(/^<!-- engine:.*-->\n?/m, ''))}</pre>
     <button class="secondary" id="ap">Approve this version</button>
-    <p class="hint">Approve only what you have read. It's recorded in your name, and makes the Word or PowerPoint file.</p><div id="out"></div>`;
+    <p class="hint">Approve only what you have read. It's recorded in your name, and makes the Word or PowerPoint file.</p><div id="out"></div>
+    ${f.lesson ? `<h2>For this lesson</h2><div class="row"><button class="quiet" data-make="notes">Make teacher notes</button>${f.lesson.practical ? '<button class="quiet" data-make="setup">Make the set-up sheet</button>' : ''}</div>
+      <p class="hint">Each waits until this lesson is approved.${f.lesson.practical ? '' : ' This lesson has no practical, so it needs no set-up sheet.'}</p><div id="mout"></div>` : ''}
+    ${f.exportable && st.state === 'approved' ? `<h2>Planner</h2><button class="quiet" id="ex">Export to planner</button><div id="xout"></div>` : ''}`;
+  document.querySelectorAll('[data-make]').forEach(b => b.onclick = () => busy(b, document.getElementById('mout'), async () => {
+    const r = await api('/api/step', { method: 'POST', body: { kind: b.dataset.make, subject: f.lesson.subject, unit: f.lesson.unit, lesson: f.lesson.lesson } });
+    go(`#/file/${encodeURIComponent(r.file)}`);
+  }, 'Making it…'));
+  const ex = document.getElementById('ex');
+  if (ex) ex.onclick = () => busy(ex, document.getElementById('xout'), async () => {
+    const q = `/api/export?path=${encodeURIComponent(f.file)}`;
+    const r = await api(`${q}&format=text`);
+    document.getElementById('xout').innerHTML = `<p class="meta">${r.platform ? `For ${esc(r.platform)}: ` : ''}copy each field into the planner.
+      <a href="${q}&format=csv">Download as a spreadsheet (CSV)</a></p>
+      ${r.missing.length ? msg(`Not found in this file, so left blank: ${r.missing.join(', ')}.`, true) : ''}
+      ${r.close.map(c => msg(`Check "${c.field}": taken from the closest heading, ${c.from}.`, true)).join('')}
+      ${r.rows.map(x => `<label>${esc(x.field)}</label><pre>${esc(x.text)}</pre>`).join('')}`;
+  }, 'Exporting…');
   document.getElementById('ap').onclick = (e) => busy(e.target, document.getElementById('out'), async () => {
     const r = await api('/api/approve', { method: 'POST', body: { file: path } });
     const dl = r.rendered && !/kept\)$/.test(r.rendered) ? ` <a href="/download?path=${encodeURIComponent(r.rendered)}">Download ${esc(r.rendered.split('/').pop())}</a>` : (r.rendered ? ` ${esc(r.rendered)}` : '');

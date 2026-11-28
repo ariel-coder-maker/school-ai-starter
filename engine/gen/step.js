@@ -34,6 +34,8 @@ const SPECS = {
   lesson:     { prompt: 'lesson.md',    needs: ['outline', 'sequence', 'assessment'], lessonLevel: true },
   worksheet:  { prompt: 'worksheet.md', needs: ['lesson'], lessonLevel: true },
   slides:     { prompt: 'slides.md',    needs: ['lesson'], lessonLevel: true },
+  notes:      { prompt: 'teacher_notes.md',   needs: ['lesson'], lessonLevel: true },
+  setup:      { prompt: 'practical_setup.md', needs: ['lesson'], lessonLevel: true },
   order_list: { prompt: 'order_list.md', needs: [] },
 };
 
@@ -105,8 +107,19 @@ function unitPaths(a) {
     outline: `${dir}/1_outline.md`, sequence: `${dir}/2_sequence.md`, assessment: `${dir}/3_assessment.md`,
     rubric: `${dir}/3_rubric.md`,
     lesson: n && `${out}/L${n}_lesson.md`, worksheet: n && `${out}/L${n}_worksheet.md`, slides: n && `${out}/L${n}_slides.md`,
+    notes: n && `${out}/L${n}_notes.md`, setup: n && `${out}/L${n}_setup.md`,
     previousLesson: n && Number(a.lesson) > 1 && `${out}/L${pad(Number(a.lesson) - 1)}_lesson.md`,
   };
+}
+
+// Does this lesson have a practical? Its "## Equipment and set-up" section
+// names something, and doesn't open with "None", "No …", "N/A" or "Nothing".
+function hasPractical(lessonMd) {
+  const text = String(lessonMd || '').replace(/<!--[\s\S]*?-->/g, '');
+  const m = text.match(/^##\s*Equipment and set-?up[^\n]*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/mi);
+  if (!m) return false;
+  const body = m[1].trim();
+  return !!body && !/^(none|no|n\/?a|nothing)\b/i.test(body);
 }
 
 // Is this file approved, in exactly its current version?
@@ -189,6 +202,9 @@ async function build(kind, a) {
       if (!ap.ok) throw new Refused(`Waiting: ${ap.why}.`);
       upstream.push({ rel: paths[need], ...ap });
     }
+    if (kind === 'setup' && !hasPractical(upstream.find(u => u.rel === paths.lesson).md)) {
+      throw new Refused(`Lesson ${a.lesson} has no practical (its "Equipment and set-up" says None), so it needs no set-up sheet.`);
+    }
   }
 
   // ── what the model reads ────────────────────────────────────────────────
@@ -241,6 +257,7 @@ async function build(kind, a) {
 
   // ── check it ────────────────────────────────────────────────────────────
   const ctx = { subject: a.subject, fw, cal, program: kit.program(), ownText: kit.ownText(a.subject), library: givenWith(lib.given, upstream) };
+  if (kind === 'notes' || kind === 'setup') ctx.lesson = upstream.find(u => u.rel === paths.lesson).md;
   const auto = checks.automatic(kind, md, ctx);
   if (out.truncated) auto.push({ check: 'The answer is complete', pass: false, why: 'it was cut off at max_tokens: regenerate, or raise max_tokens in model_chain.json' });
   const reviewed = await checks.review(kind, md, target, models.callChain, models.config().review);
@@ -289,4 +306,4 @@ async function main() {
 }
 
 if (require.main === module) main();
-module.exports = { build, approved, unitPaths, systemPrompt, reportMd, libraryContext, lessonFocus, givenWith, Refused, SPECS, UNIT_STEPS, LIBRARY_KINDS, parseArgs };
+module.exports = { build, approved, unitPaths, hasPractical, systemPrompt, reportMd, libraryContext, lessonFocus, givenWith, Refused, SPECS, UNIT_STEPS, LIBRARY_KINDS, parseArgs };

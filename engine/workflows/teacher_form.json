@@ -19,6 +19,8 @@
                   { "option": "Lesson plan" },
                   { "option": "Worksheet" },
                   { "option": "Slides" },
+                  { "option": "Teacher notes" },
+                  { "option": "Practical set-up sheet" },
                   { "option": "Order list for a term" }
                 ]
               },
@@ -49,7 +51,7 @@
         "url": "http://engine:3001/api/step",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ kind: ({ 'Unit 1: Outline': 'outline', 'Unit 2: Lesson sequence': 'sequence', 'Unit 3: Assessment': 'assessment', 'Unit: Rubric': 'rubric', 'Lesson plan': 'lesson', 'Worksheet': 'worksheet', 'Slides': 'slides', 'Order list for a term': 'order_list' })[$json['What to make']], subject: $json['Subject'] || undefined, unit: $json['Unit'] || undefined, grade: $json['Grade'] || undefined, term: $json['Term'] || undefined, topic: $json['Topic'] || undefined, lesson: $json['Lesson number'] || undefined, teacher: $json['Your name'], feedback: $json['What to change'] || undefined }) }}",
+        "jsonBody": "={{ JSON.stringify({ kind: ({ 'Unit 1: Outline': 'outline', 'Unit 2: Lesson sequence': 'sequence', 'Unit 3: Assessment': 'assessment', 'Unit: Rubric': 'rubric', 'Lesson plan': 'lesson', 'Worksheet': 'worksheet', 'Slides': 'slides', 'Teacher notes': 'notes', 'Practical set-up sheet': 'setup', 'Order list for a term': 'order_list' })[$json['What to make']], subject: $json['Subject'] || undefined, unit: $json['Unit'] || undefined, grade: $json['Grade'] || undefined, term: $json['Term'] || undefined, topic: $json['Topic'] || undefined, lesson: $json['Lesson number'] || undefined, teacher: $json['Your name'], feedback: $json['What to change'] || undefined }) }}",
         "options": {
           "response": { "response": { "neverError": true } },
           "timeout": 600000

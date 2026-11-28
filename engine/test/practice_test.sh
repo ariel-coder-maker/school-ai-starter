@@ -78,6 +78,23 @@ expect "lesson approved, Word file made"             "L03_lesson.docx"          
 expect "worksheet made"                              "Made .*L03_worksheet"         E node step.js worksheet $U --lesson 3 $L
 expect "slides made"                                 "Made .*L03_slides"            E node step.js slides $U --lesson 3 $L
 expect "slides approved, PowerPoint made"            "L03_slides.pptx"              E node approve.js $O/L03_slides.md --by "Test Teacher"
+expect "teacher notes made, every check passed"      "Every check passed"           E node step.js notes $U --lesson 3 $L
+SET=$(E node step.js setup $U --lesson 3 $L 2>&1)
+expect "set-up sheet made for lesson 3 (toy cars)"   "Made .*L03_setup"             echo "$SET"
+expect "and every check passed"                      "Every check passed"           echo "$SET"
+python3 - "$T/$O/L03_lesson.md" "$T/$O/L05_lesson.md" <<'PY'
+import sys, re
+s = open(sys.argv[1], encoding='utf-8').read()
+open(sys.argv[2], 'w', encoding='utf-8').write(re.sub(r'## Equipment and set-up\n[^\n]+', '## Equipment and set-up\nNone.', s))
+PY
+E node approve.js $O/L05_lesson.md --by "Test Teacher" >/dev/null 2>&1
+expect "no set-up sheet for a lesson with no practical" "has no practical"          E node step.js setup $U --lesson 5 $L
+EXP=$(E node export.js $O/L03_lesson.md 2>&1)
+expect "the approved lesson exports all four sample fields" "^4$"                   sh -c 'printf "%s\n" "$1" | grep -cE "^(objective|inquiry question|plan with minutes|check for understanding)$" || true' _ "$EXP"
+expect "and none is missing"                         "^0$"                          sh -c 'printf "%s\n" "$1" | grep -c "Not found" || true' _ "$EXP"
+expect "the CSV starts with the first field"         "^objective,"                  sh -c "MSYS_NO_PATHCONV=1 docker exec ${P}-engine-1 node export.js $O/L03_lesson.md --csv | sed -n 2p"
+cp "$T/$O/L03_lesson.md" "$T/$O/L06_lesson.md"
+expect "a draft is not exported"                     "Only approved work"           E node export.js $O/L06_lesson.md
 expect "order list made from approved sequences"     "Made .*term1"                 E node step.js order_list --term 1
 expect "a path outside the kit is refused"           "not a file the engine works"  E node approve.js ../../etc/passwd --by x
 
@@ -158,11 +175,19 @@ for i in $(seq 1 30); do docker exec ${P}-postgres-1 psql -U school_ai -d school
 expect "the form reached the engine"                 "^[2-9]"                       docker exec ${P}-postgres-1 psql -U school_ai -d school_ai -tAc "select count(*) from runs where kind='order_list'"
 expect "the form's result page says what was made"   "Made: 06_outputs/order_lists/term1.md" curl -s --max-time 30 "${WAIT/localhost/127.0.0.1}"
 
-echo "The n8n library forms"
+# n8n answers a form only once its webhook is registered after the restart:
+# send again until it hands back the address of the result page.
+formpost() { local f=$1; shift; local r=""; for i in $(seq 1 30); do r=$(curl -s -X POST "http://127.0.0.1:5690/form/$f" "$@"); echo "$r" | grep -q formWaitingUrl && break; sleep 2; done; echo "$r" | grep -oE '"formWaitingUrl":"[^"]*"' | cut -d'"' -f4; }
+# The result page shows n8n's "waiting" page until the work is done.
+resultpage() { local p=""; for i in $(seq 1 60); do p=$(curl -s --max-time 30 "${1/localhost/127.0.0.1}"); echo "$p" | grep -q '<h2>' && break; sleep 2; done; echo "$p"; }
+
+echo "The n8n library and export forms"
 expect "n8n imports the add-to-library form"         "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/library_add.json
 expect "n8n imports the search form"                 "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/library_search.json
 expect "n8n publishes the add form"                  "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=LibraryAddForm01
 expect "n8n publishes the search form"               "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=LibrarySearchForm01
+expect "n8n imports the export form"                 "Successfully imported"        env MSYS_NO_PATHCONV=1 docker exec ${P}-n8n-1 n8n import:workflow --input=/workflows/export_planner.json
+expect "n8n publishes the export form"               "Publishing workflow"          docker exec ${P}-n8n-1 n8n publish:workflow --id=ExportPlannerForm01
 docker restart ${P}-n8n-1 >/dev/null
 for i in $(seq 1 60); do docker logs ${P}-n8n-1 2>&1 | grep -q 'Activated workflow "Search the classroom library' && break; sleep 2; done
 for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5690/form/add-to-library | grep -q 200 && break; sleep 2; done
@@ -177,6 +202,11 @@ expect "the search form shows the passage and its page" "sample_notes.docx · p.
 CMD=$(E node library.js search ferry --subject science --json 2>&1)
 API=$(docker exec ${P}-n8n-1 wget -qO- 'http://engine:3001/api/library/search?q=ferry&subject=science' 2>&1)
 expect "the command and n8n's port give the same search" "^same$"                    python3 -c 'import json,sys; print("same" if json.loads(sys.argv[1]) == json.loads(sys.argv[2]) else "different")' "$CMD" "$API"
+WAIT=$(formpost export-to-planner -F 'field-0=science' -F 'field-1=grade_7_t1_forces' -F 'field-3=Test Teacher')
+expect "the export form shows the unit's planner fields" "<h3>inquiry questions</h3>" resultpage "$WAIT"
+CMD=$(E node export.js $D/1_outline.md 2>&1)
+API=$(docker exec ${P}-n8n-1 wget -qO- "http://engine:3001/api/export?path=$D/1_outline.md&format=text" 2>&1)
+expect "the command and the API give the same export" "^same$"                     python3 -c 'import json,sys; print("same" if sys.argv[1].strip() == json.loads(sys.argv[2])["text"].strip() else "different")' "$CMD" "$API"
 
 echo "Student feedback"
 SW="$T/00_school/student_work.md"
@@ -213,11 +243,6 @@ expect "n8n publishes the folder form"               "Publishing workflow"      
 docker restart ${P}-n8n-1 >/dev/null
 for i in $(seq 1 60); do docker logs ${P}-n8n-1 2>&1 | grep -q 'Activated workflow "Student feedback (a folder)' && break; sleep 2; done
 for i in $(seq 1 30); do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5690/form/student-feedback | grep -q 200 && break; sleep 2; done
-# n8n answers a form only once its webhook is registered after the restart:
-# send again until it hands back the address of the result page.
-formpost() { local f=$1; shift; local r=""; for i in $(seq 1 30); do r=$(curl -s -X POST "http://127.0.0.1:5690/form/$f" "$@"); echo "$r" | grep -q formWaitingUrl && break; sleep 2; done; echo "$r" | grep -oE '"formWaitingUrl":"[^"]*"' | cut -d'"' -f4; }
-# The result page shows n8n's "waiting" page until the work is done.
-resultpage() { local p=""; for i in $(seq 1 60); do p=$(curl -s --max-time 30 "${1/localhost/127.0.0.1}"); echo "$p" | grep -q '<h2>' && break; sleep 2; done; echo "$p"; }
 WAIT=$(formpost student-feedback -F 'field-0=science' -F 'field-1=grade_7_t1_forces' -F 'field-2=7B-09' \
   -F 'field-3=The forces on the cart are balanced, so its speed stays the same.' -F 'field-4=Form Teacher')
 expect "the one-student form drafts feedback"        "Feedback · 7B-09"             resultpage "$WAIT"

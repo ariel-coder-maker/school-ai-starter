@@ -10,10 +10,13 @@ improving a prompt here improves both.
 | `lesson.md` | `make a lesson` | One lesson plan from an approved unit, timed to the taught minutes |
 | `worksheet.md` | `make a worksheet` | The student worksheet for an approved lesson |
 | `slides.md` | `make slides` | The slide deck for an approved lesson, with teacher notes |
+| `teacher_notes.md` | `make teacher notes` | What to prepare, say and watch for in each section of an approved lesson |
+| `practical_setup.md` | `make the set-up sheet` | Materials, stations, set-up, clean-up and safety for an approved lesson's practical |
 | `rubric.md` | `make a rubric` | A task-specific rubric for an approved summative |
 | `curriculum_loader.md` | `load a curriculum` | A subject's framework (criteria, strands, mark scale) from an official document, page or the school's own description, with a source on every row |
 | `feedback.md` | `give feedback` | Draft feedback on one student's anonymized work, per criterion of the approved rubric: done well, level, one next step |
 | `library.md` | `add to the library`, `search the library <words>` | The classroom library: sources in `02_sources/`, searched, and quoted only with their file and page |
+| `export.md` | `export to planner` | An approved unit outline or lesson as exactly the fields the school's planner asks for (B6), to copy field by field |
 | `order_list.md` | `make the order list` | What a term's approved lessons need that you don't have |
 
 ## Every prompt follows the same pattern

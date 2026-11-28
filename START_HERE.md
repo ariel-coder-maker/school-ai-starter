@@ -17,6 +17,8 @@ Read this file at the start of every session. It is short on purpose.
 | `make a unit` | `04_prompts/unit.md` |
 | `make a lesson` | `04_prompts/lesson.md` |
 | `make a worksheet`, `make slides`, `make a rubric` | `04_prompts/worksheet.md`, `slides.md`, `rubric.md` |
+| `make teacher notes`, `make the set-up sheet` | `04_prompts/teacher_notes.md`, `practical_setup.md`: for an approved lesson; a set-up sheet only when the lesson has a practical |
+| `export to planner` | `04_prompts/export.md`: an approved unit outline or lesson as exactly the fields B6 in `00_school/assessment.md` lists |
 | `make the order list` | `04_prompts/order_list.md`: everything a term's approved lessons need that `03_resources/` doesn't have |
 | `check this` | Run `05_checks/checks.md` on the file they name |
 | `load a curriculum` | IB MYP school: the IB pack (`SETUP.md` Step 5). Any other school: `04_prompts/curriculum_loader.md`, with `tracks/general/FINDING_YOUR_CURRICULUM.md` if they have no document yet |

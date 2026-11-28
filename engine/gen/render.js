@@ -12,7 +12,7 @@ const path = require('path');
 const kit = require('./lib/kit.js');
 
 const renders = (rel) => /\.md$/.test(rel) && !/\.checks\.md$/.test(rel)
-  && /(_lesson|_worksheet|_slides|3_assessment|3_rubric|2_sequence|1_outline|order_lists\/term\d+)\.md$/.test(rel);
+  && /(_lesson|_worksheet|_slides|_notes|_setup|3_assessment|3_rubric|2_sequence|1_outline|order_lists\/term\d+)\.md$/.test(rel);
 
 const clean = (s) => String(s || '').replace(/<!--[\s\S]*?-->/g, '').replace(/`/g, '');
 

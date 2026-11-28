@@ -58,7 +58,9 @@ size and groups in C9, set-up steps, safety notes. "None" if none.>
 frames if A10 says students are learning in an additional language.>
 
 ## Every required planner field
-<One heading per lesson field in 00_school/assessment.md (B6).>
+<One "### <field>" heading per lesson field in 00_school/assessment.md (B6),
+with the field's exact name. If a section above already says it, write exactly
+"As above." and give that section the field's name.>
 ```
 
 **Kind of work** is one of: `hook`, `retrieval`, `bridge`, `explain`,

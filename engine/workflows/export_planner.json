@@ -1,0 +1,68 @@
+{
+  "name": "Export to planner",
+  "id": "ExportPlannerForm01",
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "nodes": [
+    {
+      "id": "4e2c7a10-5b3d-4c6e-8f71-2a3b4c5d6e01",
+      "name": "Export form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [0, 0],
+      "webhookId": "export-to-planner",
+      "parameters": {
+        "formTitle": "Export to planner",
+        "formDescription": "An approved unit outline or lesson, as exactly the fields your school's planner asks for (B6 in 00_school/assessment.md). Leave the lesson number empty for the unit.",
+        "formFields": {
+          "values": [
+            { "fieldLabel": "Subject", "placeholder": "as named in 01_curriculum/, e.g. science", "requiredField": true },
+            { "fieldLabel": "Unit", "placeholder": "e.g. grade_7_t1_forces", "requiredField": true },
+            { "fieldLabel": "Lesson number", "fieldType": "number" },
+            { "fieldLabel": "Your name", "requiredField": true }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4e2c7a10-5b3d-4c6e-8f71-2a3b4c5d6e02",
+      "name": "Ask the engine",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [260, 0],
+      "parameters": {
+        "method": "GET",
+        "url": "http://engine:3001/api/export",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "subject", "value": "={{ $json['Subject'] }}" },
+            { "name": "unit", "value": "={{ $json['Unit'] }}" },
+            { "name": "lesson", "value": "={{ $json['Lesson number'] || '' }}" },
+            { "name": "teacher", "value": "={{ $json['Your name'] }}" },
+            { "name": "format", "value": "text" }
+          ]
+        },
+        "options": { "response": { "response": { "neverError": true } }, "timeout": 120000 }
+      }
+    },
+    {
+      "id": "4e2c7a10-5b3d-4c6e-8f71-2a3b4c5d6e03",
+      "name": "Show the fields",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [520, 0],
+      "webhookId": "export-to-planner-result",
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ (() => { const e = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]); if ($json.error) return '<h2>Not exported</h2><p>' + e($json.error) + '</p>'; return '<h2>For ' + e($json.platform || 'the planner') + ': ' + e($json.file) + '</h2><p>Copy each field into the planner.</p>' + ($json.missing && $json.missing.length ? '<p><b>Not found in the file, so left blank:</b> ' + e($json.missing.join(', ')) + '</p>' : '') + ($json.close || []).map(c => '<p><b>Check ' + e(c.field) + ':</b> taken from the closest heading, ' + e(c.from) + '.</p>').join('') + ($json.rows || []).map(r => '<h3>' + e(r.field) + '</h3><pre style=\"white-space:pre-wrap\">' + e(r.text) + '</pre>').join(''); })() }}"
+      }
+    }
+  ],
+  "connections": {
+    "Export form": { "main": [[{ "node": "Ask the engine", "type": "main", "index": 0 }]] },
+    "Ask the engine": { "main": [[{ "node": "Show the fields", "type": "main", "index": 0 }]] }
+  }
+}

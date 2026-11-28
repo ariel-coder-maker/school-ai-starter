@@ -54,7 +54,9 @@ using the program's own names for them.>
 |---|---|
 
 ## Every required planner field
-<One heading per field listed in 00_school/assessment.md (B6). None left empty.>
+<One "### <field>" heading per field listed in 00_school/assessment.md (B6),
+with the field's exact name. None left empty. If a section above already says
+it, write exactly "As above." and give that section the field's name.>
 
 ## Connects to
 <What students learned in the previous unit, and what the next unit needs from this one.>

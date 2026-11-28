@@ -53,3 +53,20 @@ test('the three scheduled jobs run on a schedule and hand the work to the engine
     assert.ok(w.nodes.some(n => n.type === 'n8n-nodes-base.httpRequest' && n.parameters.url === `http://engine:3001${route}`), file);
   }
 });
+
+test('the teacher form makes notes and set-up sheets, and a form exports to the planner', () => {
+  const form = JSON.parse(fs.readFileSync(path.join(DIR, 'teacher_form.json'), 'utf8'));
+  const options = form.nodes[0].parameters.formFields.values[0].fieldOptions.values.map(o => o.option);
+  for (const o of ['Teacher notes', 'Practical set-up sheet']) assert.ok(options.includes(o), o);
+  const body = form.nodes.find(n => n.name === 'Ask the engine').parameters.jsonBody;
+  assert.match(body, /'Teacher notes': 'notes'/);
+  assert.match(body, /'Practical set-up sheet': 'setup'/);
+  const w = JSON.parse(fs.readFileSync(path.join(DIR, 'export_planner.json'), 'utf8'));
+  assert.equal(w.id, 'ExportPlannerForm01');
+  const trigger = w.nodes.find(n => n.type === 'n8n-nodes-base.formTrigger');
+  assert.equal(trigger.webhookId, 'export-to-planner');
+  assert.deepEqual(trigger.parameters.formFields.values.map(v => v.fieldLabel), ['Subject', 'Unit', 'Lesson number', 'Your name']);
+  const ask = w.nodes.find(n => n.type === 'n8n-nodes-base.httpRequest');
+  assert.equal(ask.parameters.url, 'http://engine:3001/api/export');
+  assert.deepEqual(ask.parameters.queryParameters.parameters.map(p => p.name), ['subject', 'unit', 'lesson', 'teacher', 'format']);
+});
