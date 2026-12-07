@@ -118,6 +118,10 @@ was built for. Level 2 can also use pay-as-you-go API keys, cheapest model
 first. In that school, a full term of Science across five grades cost about
 $6 in API fees.
 
+## Stay in the loop
+
+I post new versions, new apps and the odd blog post about building them. If you want an email when something new goes up, [sign up here](https://arieldahan.com/newsletter.html) and pick the topics you care about.
+
 ## Credits
 
 Built by Ariel Dahan, MYP Sciences teacher, and first shared at AIFE Bangkok
